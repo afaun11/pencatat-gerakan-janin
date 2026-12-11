@@ -75,32 +75,71 @@ h1 {
   letter-spacing: -0.02em;
 }
 
-.brand-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.baby-name-btn {
+.baby-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--surface-soft);
-  color: var(--primary);
+  color: var(--text);
   font: inherit;
-  font-size: 0.76rem;
-  font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 
-.baby-name-btn:hover {
+.baby-chip:hover {
   background: var(--primary-soft);
   border-color: var(--primary);
+}
+
+.baby-chip:active {
+  transform: scale(0.98);
+}
+
+.baby-chip-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.baby-chip-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.baby-chip-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.baby-chip-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 2px;
+}
+
+.baby-chip-edit {
+  color: var(--muted);
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.required-mark {
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .modal-form {
@@ -876,8 +915,13 @@ input:focus {
     align-items: stretch;
   }
 
-  .btn-quick {
+  .baby-chip {
     width: 100%;
+    justify-content: space-between;
+  }
+
+  .baby-chip-text {
+    flex: 1;
   }
 
   .history-actions {

@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.3.1';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -19,10 +19,8 @@
   let mutationQueue = Promise.resolve();
 
   // Elements
-  const appTitle = document.getElementById('appTitle');
-  const appSubtitle = document.getElementById('appSubtitle');
   const editBabyNameBtn = document.getElementById('editBabyNameBtn');
-  const editBabyNameLabel = document.getElementById('editBabyNameLabel');
+  const babyNameDisplay = document.getElementById('babyNameDisplay');
   const babyNameModal = document.getElementById('babyNameModal');
   const babyNameForm = document.getElementById('babyNameForm');
   const babyNameInput = document.getElementById('babyNameInput');
@@ -34,7 +32,6 @@
   const progressFill = document.getElementById('progressFill');
   const progressText = document.getElementById('progressText');
   const lastMovementText = document.getElementById('lastMovementText');
-  const quickAddBtn = document.getElementById('quickAddBtn');
 
   const form = document.getElementById('movementForm');
   const dateInput = document.getElementById('dateInput');
@@ -173,7 +170,7 @@
     if (filtered.length === 0) {
       historyList.innerHTML = state.filterDate
         ? `<div class="empty-state">Tidak ada catatan pergerakan pada tanggal ${escapeHtml(formatDateIndo(state.filterDate))}.</div>`
-        : `<div class="empty-state">Belum ada catatan pergerakan janin. Gunakan tombol <strong>Catat Sekarang</strong> atau isi tanggal & jam di atas.</div>`;
+        : `<div class="empty-state">Belum ada catatan pergerakan janin. Isi tanggal, jam, dan catatan di form atas lalu klik <strong>Simpan Catatan</strong>.</div>`;
       return;
     }
 
@@ -294,14 +291,10 @@
   function renderProfile() {
     const name = (state.babyName || '').trim();
     if (name) {
-      appTitle.textContent = `Catatan Pergerakan ${name}`;
-      appSubtitle.textContent = `Pantau gerakan ${name} setiap hari dengan mudah`;
-      editBabyNameLabel.textContent = 'Ubah Nama';
+      babyNameDisplay.textContent = name;
       document.title = `Catatan Pergerakan ${name}`;
     } else {
-      appTitle.textContent = 'Catatan Pergerakan Janin';
-      appSubtitle.textContent = 'Pantau gerakan si kecil setiap hari dengan mudah';
-      editBabyNameLabel.textContent = 'Nama Janin';
+      babyNameDisplay.textContent = 'Atur Nama';
       document.title = 'Catatan Pergerakan Janin';
     }
   }
@@ -593,20 +586,6 @@
     countInput.value = String(Math.min(99, current + 1));
   });
 
-  quickAddBtn.addEventListener('click', () => {
-    const today = getTodayString();
-    const nowTime = getNowTimeString();
-    dateInput.value = today;
-    timeInput.value = nowTime;
-    saveMovement({
-      date: today,
-      time: nowTime,
-      count: 1,
-      intensity: 'sedang',
-      note: '',
-    });
-  });
-
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const date = dateInput.value;
@@ -615,8 +594,11 @@
     const intensity = form.querySelector('input[name="intensity"]:checked')?.value || 'sedang';
     const note = noteInput.value.trim();
 
-    if (!date || !time) {
-      showToast('Tanggal dan jam wajib diisi', true);
+    if (!date || !time || !note) {
+      showToast('Tanggal, jam, dan catatan wajib diisi', true);
+      if (!date) dateInput.focus();
+      else if (!time) timeInput.focus();
+      else noteInput.focus();
       return;
     }
 
