@@ -36,8 +36,13 @@
   const historySummary = document.getElementById('historySummary');
   const historyList = document.getElementById('historyList');
   const toastEl = document.getElementById('toast');
+  const updateModal = document.getElementById('updateModal');
+  const reloadAppBtn = document.getElementById('reloadAppBtn');
+  const dismissUpdateBtn = document.getElementById('dismissUpdateBtn');
 
   let toastTimer = null;
+  let loadedAppVersion = null;
+  let dismissedVersion = null;
 
   function pad(n) {
     return String(n).padStart(2, '0');
@@ -97,26 +102,33 @@
 
   function renderSummary() {
     const today = getTodayString();
-    todayLabel.textContent = `Hari ini • ${formatDateIndo(today)}`;
+    const activeDate = state.filterDate || today;
+    const isToday = activeDate === today;
 
-    const todayItems = state.items.filter((item) => item.date === today);
-    const totalToday = todayItems.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
+    todayLabel.textContent = isToday
+      ? `Hari ini • ${formatDateIndo(activeDate)}`
+      : `Tanggal dipilih • ${formatDateIndo(activeDate)}`;
 
-    todayCountEl.textContent = String(totalToday);
+    const activeItems = state.items.filter((item) => item.date === activeDate);
+    const totalActive = activeItems.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
 
-    const pct = Math.min(100, Math.round((totalToday / DAILY_TARGET) * 100));
+    todayCountEl.textContent = String(totalActive);
+
+    const pct = Math.min(100, Math.round((totalActive / DAILY_TARGET) * 100));
     progressFill.style.width = `${pct}%`;
-    progressFill.classList.toggle('is-complete', totalToday >= DAILY_TARGET);
+    progressFill.classList.toggle('is-complete', totalActive >= DAILY_TARGET);
     progressText.textContent =
-      totalToday >= DAILY_TARGET
-        ? `${totalToday} gerakan — Target harian tercapai`
-        : `${totalToday} / ${DAILY_TARGET} target harian`;
+      totalActive >= DAILY_TARGET
+        ? `${totalActive} gerakan — Target harian tercapai`
+        : `${totalActive} / ${DAILY_TARGET} target harian`;
 
-    if (todayItems.length > 0) {
-      const latest = todayItems[0];
+    if (activeItems.length > 0) {
+      const latest = activeItems[0];
       lastMovementText.textContent = `Terakhir pukul ${latest.time}`;
     } else {
-      lastMovementText.textContent = 'Belum ada catatan hari ini';
+      lastMovementText.textContent = isToday
+        ? 'Belum ada catatan hari ini'
+        : 'Belum ada catatan pada tanggal ini';
     }
   }
 
@@ -354,15 +366,67 @@
     }
   });
 
+  function attachPickerClick(inputEl) {
+    if (!inputEl) return;
+    inputEl.addEventListener('click', () => {
+      if (typeof inputEl.showPicker === 'function') {
+        try {
+          inputEl.showPicker();
+        } catch {
+          // Biarkan perilaku default browser jika showPicker tidak didukung
+        }
+      }
+    });
+  }
+
+  async function checkSystemUpdate() {
+    try {
+      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const serverVersion = typeof data.version === 'string' ? data.version.trim() : '';
+      if (!serverVersion) return;
+
+      if (!loadedAppVersion) {
+        loadedAppVersion = serverVersion;
+        return;
+      }
+
+      if (serverVersion !== loadedAppVersion && serverVersion !== dismissedVersion) {
+        updateModal.hidden = false;
+      }
+    } catch {
+      // Abaikan gangguan jaringan sementara saat cek versi
+    }
+  }
+
+  attachPickerClick(dateInput);
+  attachPickerClick(timeInput);
+  attachPickerClick(filterDateInput);
+
+  reloadAppBtn.addEventListener('click', () => {
+    window.location.reload();
+  });
+
+  dismissUpdateBtn.addEventListener('click', () => {
+    updateModal.hidden = true;
+    fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && d.version) dismissedVersion = String(d.version).trim();
+      })
+      .catch(() => {});
+  });
+
   filterDateInput.addEventListener('change', () => {
     state.filterDate = filterDateInput.value;
-    renderHistory();
+    renderAll();
   });
 
   clearFilterBtn.addEventListener('click', () => {
     state.filterDate = '';
     filterDateInput.value = '';
-    renderHistory();
+    renderAll();
   });
 
   exportCsvBtn.addEventListener('click', exportCsv);
@@ -377,4 +441,11 @@
   dateInput.value = getTodayString();
   timeInput.value = getNowTimeString();
   loadMovements();
+  checkSystemUpdate();
+  setInterval(checkSystemUpdate, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkSystemUpdate();
+    }
+  });
 })();

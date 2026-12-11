@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Catatan Pergerakan Janin</title>
   <meta name="description" content="Web sederhana untuk mencatat pergerakan janin berdasarkan tanggal dan jam." />
+  <meta name="theme-color" content="#d96b6b" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -15,9 +18,7 @@
     <header class="app-header">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-          </svg>
+          <img src="/favicon.svg" alt="" width="48" height="48" class="brand-logo" />
         </div>
         <div>
           <h1>Catatan Pergerakan Janin</h1>
@@ -153,6 +154,23 @@
         Segera hubungi dokter atau bidan bila pergerakan janin terasa berkurang secara signifikan.
       </p>
     </footer>
+  </div>
+
+  <div id="updateModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle" hidden>
+    <div class="update-modal">
+      <div class="update-modal-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+      </div>
+      <h3 id="updateModalTitle" class="update-modal-title">Pembaruan Sistem Tersedia</h3>
+      <p class="update-modal-desc">Versi terbaru aplikasi telah dirilis. Muat ulang halaman untuk mendapatkan pembaruan.</p>
+      <div class="update-modal-actions">
+        <button type="button" id="dismissUpdateBtn" class="btn btn-outline">Nanti</button>
+        <button type="button" id="reloadAppBtn" class="btn btn-primary">Muat Ulang</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

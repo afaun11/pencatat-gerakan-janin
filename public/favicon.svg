@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E92"/>
+      <stop offset="100%" stop-color="#D65F63"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#bg)"/>
+  <!-- Soft heart silhouette -->
+  <path d="M32 51.5C32 51.5 14 40.4 14 26.2C14 19.8 18.9 15 24.8 15C28.3 15 30.8 16.8 32 19.2C33.2 16.8 35.7 15 39.2 15C45.1 15 50 19.8 50 26.2C50 40.4 32 51.5 32 51.5Z" fill="#FFFFFF" fill-opacity="0.22"/>
+  <!-- Cute baby footprint -->
+  <ellipse cx="32" cy="37.5" rx="7.2" ry="9" transform="rotate(-10 32 37.5)" fill="#FFFFFF"/>
+  <circle cx="24.2" cy="26.2" r="2.7" fill="#FFFFFF"/>
+  <circle cx="28.8" cy="23.2" r="2.3" fill="#FFFFFF"/>
+  <circle cx="33.4" cy="23.4" r="2.0" fill="#FFFFFF"/>
+  <circle cx="37.5" cy="25.2" r="1.8" fill="#FFFFFF"/>
+  <circle cx="40.6" cy="28.0" r="1.6" fill="#FFFFFF"/>
+</svg>
