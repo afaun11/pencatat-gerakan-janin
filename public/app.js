@@ -1,0 +1,380 @@
+(() => {
+  const DAILY_TARGET = 10;
+
+  const state = {
+    items: [],
+    storage: 'local',
+    repo: null,
+    filterDate: '',
+    loading: false,
+  };
+
+  // Elements
+  const storageBadge = document.getElementById('storageBadge');
+  const storageBadgeText = document.getElementById('storageBadgeText');
+  const todayLabel = document.getElementById('todayLabel');
+  const todayCountEl = document.getElementById('todayCount');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const lastMovementText = document.getElementById('lastMovementText');
+  const quickAddBtn = document.getElementById('quickAddBtn');
+
+  const form = document.getElementById('movementForm');
+  const dateInput = document.getElementById('dateInput');
+  const timeInput = document.getElementById('timeInput');
+  const countInput = document.getElementById('countInput');
+  const noteInput = document.getElementById('noteInput');
+  const submitBtn = document.getElementById('submitBtn');
+  const setTodayBtn = document.getElementById('setTodayBtn');
+  const setNowBtn = document.getElementById('setNowBtn');
+  const decCountBtn = document.getElementById('decCountBtn');
+  const incCountBtn = document.getElementById('incCountBtn');
+
+  const filterDateInput = document.getElementById('filterDateInput');
+  const clearFilterBtn = document.getElementById('clearFilterBtn');
+  const exportCsvBtn = document.getElementById('exportCsvBtn');
+  const historySummary = document.getElementById('historySummary');
+  const historyList = document.getElementById('historyList');
+  const toastEl = document.getElementById('toast');
+
+  let toastTimer = null;
+
+  function pad(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function getTodayString() {
+    const now = new Date();
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
+  function getNowTimeString() {
+    const now = new Date();
+    return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }
+
+  function formatDateIndo(dateStr) {
+    if (!dateStr) return '-';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(dt);
+  }
+
+  function showToast(message, isError = false) {
+    toastEl.textContent = message;
+    toastEl.classList.toggle('is-error', isError);
+    toastEl.classList.add('is-visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove('is-visible');
+    }, 3000);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function updateStorageBadge() {
+    storageBadge.classList.remove('is-github', 'is-local');
+    if (state.storage === 'github') {
+      storageBadge.classList.add('is-github');
+      storageBadgeText.textContent = state.repo ? `GitHub: ${state.repo}` : 'Penyimpanan GitHub';
+    } else {
+      storageBadge.classList.add('is-local');
+      storageBadgeText.textContent = 'Mode Lokal';
+    }
+  }
+
+  function renderSummary() {
+    const today = getTodayString();
+    todayLabel.textContent = `Hari ini • ${formatDateIndo(today)}`;
+
+    const todayItems = state.items.filter((item) => item.date === today);
+    const totalToday = todayItems.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
+
+    todayCountEl.textContent = String(totalToday);
+
+    const pct = Math.min(100, Math.round((totalToday / DAILY_TARGET) * 100));
+    progressFill.style.width = `${pct}%`;
+    progressFill.classList.toggle('is-complete', totalToday >= DAILY_TARGET);
+    progressText.textContent =
+      totalToday >= DAILY_TARGET
+        ? `${totalToday} gerakan — Target harian tercapai`
+        : `${totalToday} / ${DAILY_TARGET} target harian`;
+
+    if (todayItems.length > 0) {
+      const latest = todayItems[0];
+      lastMovementText.textContent = `Terakhir pukul ${latest.time}`;
+    } else {
+      lastMovementText.textContent = 'Belum ada catatan hari ini';
+    }
+  }
+
+  function renderHistory() {
+    const filtered = state.filterDate
+      ? state.items.filter((item) => item.date === state.filterDate)
+      : state.items;
+
+    const totalMovements = filtered.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
+    historySummary.textContent =
+      filtered.length > 0
+        ? `${filtered.length} catatan (${totalMovements} total gerakan)`
+        : 'Belum ada catatan';
+
+    clearFilterBtn.hidden = !state.filterDate;
+
+    if (filtered.length === 0) {
+      historyList.innerHTML = state.filterDate
+        ? `<div class="empty-state">Tidak ada catatan pergerakan pada tanggal ${escapeHtml(formatDateIndo(state.filterDate))}.</div>`
+        : `<div class="empty-state">Belum ada catatan pergerakan janin. Gunakan tombol <strong>Catat Sekarang</strong> atau isi tanggal & jam di atas.</div>`;
+      return;
+    }
+
+    // Group by date
+    const groups = new Map();
+    for (const item of filtered) {
+      if (!groups.has(item.date)) {
+        groups.set(item.date, []);
+      }
+      groups.get(item.date).push(item);
+    }
+
+    const html = [];
+    for (const [dateStr, items] of groups.entries()) {
+      const dayTotal = items.reduce((sum, it) => sum + (Number(it.count) || 1), 0);
+      const isGood = dayTotal >= DAILY_TARGET;
+      html.push(`
+        <div class="date-group">
+          <div class="date-group-header">
+            <span class="date-group-title">${escapeHtml(formatDateIndo(dateStr))}</span>
+            <span class="date-group-total ${isGood ? 'is-good' : ''}">${dayTotal} gerakan</span>
+          </div>
+          ${items
+            .map(
+              (item) => `
+            <div class="movement-item" data-id="${escapeHtml(item.id)}">
+              <div class="movement-left">
+                <span class="time-badge">${escapeHtml(item.time)}</span>
+                <div class="movement-info">
+                  <div class="movement-meta">
+                    <span class="movement-count">${Number(item.count) || 1} gerakan</span>
+                    <span class="tag tag-${escapeHtml(item.intensity || 'sedang')}">${escapeHtml(item.intensity || 'sedang')}</span>
+                  </div>
+                  ${item.note ? `<p class="movement-note">${escapeHtml(item.note)}</p>` : ''}
+                </div>
+              </div>
+              <button type="button" class="delete-btn" data-delete-id="${escapeHtml(item.id)}" title="Hapus catatan" aria-label="Hapus catatan pukul ${escapeHtml(item.time)}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                </svg>
+              </button>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      `);
+    }
+
+    historyList.innerHTML = html.join('');
+  }
+
+  function renderAll() {
+    updateStorageBadge();
+    renderSummary();
+    renderHistory();
+  }
+
+  async function loadMovements() {
+    state.loading = true;
+    try {
+      const res = await fetch('/api/movements', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal memuat data');
+      }
+      state.items = Array.isArray(data.items) ? data.items : [];
+      state.storage = data.storage || 'local';
+      state.repo = data.repo || null;
+      renderAll();
+    } catch (err) {
+      historyList.innerHTML = `<div class="empty-state">Gagal memuat data: ${escapeHtml(err.message)}</div>`;
+      storageBadgeText.textContent = 'Gagal terhubung';
+      showToast(err.message, true);
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  async function saveMovement(payload, triggerButton) {
+    if (triggerButton) triggerButton.disabled = true;
+    try {
+      const res = await fetch('/api/movements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal menyimpan catatan');
+      }
+      state.items = [data.item, ...state.items].sort((a, b) => {
+        const keyA = `${a.date}T${a.time}`;
+        const keyB = `${b.date}T${b.time}`;
+        if (keyA !== keyB) return keyB.localeCompare(keyA);
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+      if (data.storage) state.storage = data.storage;
+      renderAll();
+      showToast(`Tersimpan: ${payload.date} pukul ${payload.time}`);
+      return true;
+    } catch (err) {
+      showToast(err.message, true);
+      return false;
+    } finally {
+      if (triggerButton) triggerButton.disabled = false;
+    }
+  }
+
+  async function deleteMovement(id) {
+    if (!confirm('Hapus catatan pergerakan ini?')) return;
+    try {
+      const res = await fetch(`/api/movements?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal menghapus catatan');
+      }
+      state.items = state.items.filter((item) => item.id !== id);
+      renderAll();
+      showToast('Catatan dihapus');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
+  function exportCsv() {
+    const rows = state.filterDate
+      ? state.items.filter((item) => item.date === state.filterDate)
+      : state.items;
+
+    if (rows.length === 0) {
+      showToast('Belum ada data untuk diunduh', true);
+      return;
+    }
+
+    const header = ['Tanggal', 'Jam', 'Jumlah Gerakan', 'Intensitas', 'Catatan'];
+    const csvLines = [
+      header.join(','),
+      ...rows.map((r) =>
+        [r.date, r.time, r.count ?? 1, r.intensity || 'sedang', r.note || '']
+          .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+          .join(',')
+      ),
+    ];
+
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `catatan-gerakan-janin-${getTodayString()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // Event Listeners
+  setTodayBtn.addEventListener('click', () => {
+    dateInput.value = getTodayString();
+  });
+
+  setNowBtn.addEventListener('click', () => {
+    timeInput.value = getNowTimeString();
+  });
+
+  decCountBtn.addEventListener('click', () => {
+    const current = Number.parseInt(countInput.value, 10) || 1;
+    countInput.value = String(Math.max(1, current - 1));
+  });
+
+  incCountBtn.addEventListener('click', () => {
+    const current = Number.parseInt(countInput.value, 10) || 1;
+    countInput.value = String(Math.min(99, current + 1));
+  });
+
+  quickAddBtn.addEventListener('click', async () => {
+    const today = getTodayString();
+    const nowTime = getNowTimeString();
+    dateInput.value = today;
+    timeInput.value = nowTime;
+    await saveMovement(
+      {
+        date: today,
+        time: nowTime,
+        count: 1,
+        intensity: 'sedang',
+        note: '',
+      },
+      quickAddBtn
+    );
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const date = dateInput.value;
+    const time = timeInput.value;
+    const count = Number.parseInt(countInput.value, 10) || 1;
+    const intensity = form.querySelector('input[name="intensity"]:checked')?.value || 'sedang';
+    const note = noteInput.value.trim();
+
+    if (!date || !time) {
+      showToast('Tanggal dan jam wajib diisi', true);
+      return;
+    }
+
+    const ok = await saveMovement({ date, time, count, intensity, note }, submitBtn);
+    if (ok) {
+      noteInput.value = '';
+      countInput.value = '1';
+      timeInput.value = getNowTimeString();
+    }
+  });
+
+  filterDateInput.addEventListener('change', () => {
+    state.filterDate = filterDateInput.value;
+    renderHistory();
+  });
+
+  clearFilterBtn.addEventListener('click', () => {
+    state.filterDate = '';
+    filterDateInput.value = '';
+    renderHistory();
+  });
+
+  exportCsvBtn.addEventListener('click', exportCsv);
+
+  historyList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-delete-id]');
+    if (!btn) return;
+    deleteMovement(btn.getAttribute('data-delete-id'));
+  });
+
+  // Init default date & time
+  dateInput.value = getTodayString();
+  timeInput.value = getNowTimeString();
+  loadMovements();
+})();

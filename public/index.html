@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catatan Pergerakan Janin</title>
+  <meta name="description" content="Web sederhana untuk mencatat pergerakan janin berdasarkan tanggal dan jam." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+          </svg>
+        </div>
+        <div>
+          <h1>Catatan Pergerakan Janin</h1>
+          <p class="subtitle">Pantau gerakan si kecil setiap hari dengan mudah</p>
+        </div>
+      </div>
+      <div id="storageBadge" class="storage-badge" title="Status penyimpanan">
+        <span class="dot"></span>
+        <span id="storageBadgeText">Memuat...</span>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <!-- Ringkasan Hari Ini -->
+      <section class="card summary-card" aria-labelledby="summaryTitle">
+        <div class="summary-top">
+          <div>
+            <p class="eyebrow" id="todayLabel">Hari ini</p>
+            <h2 id="summaryTitle" class="summary-count">
+              <span id="todayCount">0</span>
+              <span class="summary-unit">gerakan</span>
+            </h2>
+          </div>
+          <button type="button" id="quickAddBtn" class="btn btn-primary btn-quick">
+            <span class="btn-plus">+</span> Catat Sekarang
+          </button>
+        </div>
+
+        <div class="progress-wrap" aria-label="Target minimal 10 gerakan per hari">
+          <div class="progress-bar">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="progressText">0 / 10 target harian</span>
+            <span id="lastMovementText">Belum ada catatan hari ini</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Form Input Tanggal & Jam -->
+      <section class="card form-card" aria-labelledby="formTitle">
+        <h2 id="formTitle" class="card-title">Catat Pergerakan</h2>
+        <form id="movementForm" novalidate>
+          <div class="field-row">
+            <div class="field">
+              <div class="label-row">
+                <label for="dateInput">Tanggal</label>
+                <button type="button" class="link-btn" id="setTodayBtn">Hari ini</button>
+              </div>
+              <input type="date" id="dateInput" name="date" required />
+            </div>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="timeInput">Jam</label>
+                <button type="button" class="link-btn" id="setNowBtn">Sekarang</button>
+              </div>
+              <input type="time" id="timeInput" name="time" required />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="countInput">Jumlah Gerakan</label>
+              <div class="stepper">
+                <button type="button" class="stepper-btn" id="decCountBtn" aria-label="Kurangi jumlah">&minus;</button>
+                <input type="number" id="countInput" name="count" min="1" max="99" value="1" required />
+                <button type="button" class="stepper-btn" id="incCountBtn" aria-label="Tambah jumlah">+</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Intensitas</label>
+              <div class="intensity-group" role="radiogroup" aria-label="Intensitas gerakan">
+                <label class="pill-radio">
+                  <input type="radio" name="intensity" value="lembut" />
+                  <span>Lembut</span>
+                </label>
+                <label class="pill-radio">
+                  <input type="radio" name="intensity" value="sedang" checked />
+                  <span>Sedang</span>
+                </label>
+                <label class="pill-radio">
+                  <input type="radio" name="intensity" value="kuat" />
+                  <span>Kuat</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="noteInput">Catatan <span class="optional">(opsional)</span></label>
+            <input
+              type="text"
+              id="noteInput"
+              name="note"
+              maxlength="200"
+              placeholder="Contoh: Aktif setelah makan siang, berbaring miring kiri..."
+            />
+          </div>
+
+          <button type="submit" id="submitBtn" class="btn btn-primary btn-full">
+            Simpan Catatan
+          </button>
+        </form>
+      </section>
+
+      <!-- Riwayat Pergerakan -->
+      <section class="card history-card" aria-labelledby="historyTitle">
+        <div class="history-header">
+          <div>
+            <h2 id="historyTitle" class="card-title">Riwayat Pergerakan</h2>
+            <p class="muted" id="historySummary">Memuat data...</p>
+          </div>
+          <div class="history-actions">
+            <div class="filter-wrap">
+              <input type="date" id="filterDateInput" aria-label="Filter berdasarkan tanggal" />
+              <button type="button" id="clearFilterBtn" class="btn btn-ghost" hidden>Semua</button>
+            </div>
+            <button type="button" id="exportCsvBtn" class="btn btn-outline">Unduh CSV</button>
+          </div>
+        </div>
+
+        <div id="historyList" class="history-list">
+          <div class="empty-state">Memuat riwayat pergerakan...</div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>
+        Catatan ini membantu pemantauan harian pribadi dan bukan pengganti konsultasi medis.
+        Segera hubungi dokter atau bidan bila pergerakan janin terasa berkurang secara signifikan.
+      </p>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

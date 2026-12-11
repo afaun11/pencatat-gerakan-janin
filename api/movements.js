@@ -1,0 +1,292 @@
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULT_BRANCH = 'main';
+const DEFAULT_FILE_PATH = 'data/movements.json';
+const VALID_INTENSITIES = new Set(['lembut', 'sedang', 'kuat']);
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function getGitHubConfig() {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  const owner = process.env.GITHUB_OWNER?.trim();
+  const repo = process.env.GITHUB_REPO?.trim();
+  const branch = process.env.GITHUB_BRANCH?.trim() || DEFAULT_BRANCH;
+  const filePath = process.env.GITHUB_FILE_PATH?.trim() || DEFAULT_FILE_PATH;
+
+  if (token && owner && repo) {
+    return { enabled: true, token, owner, repo, branch, filePath };
+  }
+  return { enabled: false, filePath };
+}
+
+function getLocalFilePath(filePath) {
+  return path.join(process.cwd(), filePath || DEFAULT_FILE_PATH);
+}
+
+function githubHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'pencatat-gerakan-janin',
+    'Content-Type': 'application/json',
+  };
+}
+
+async function readFromGitHub(cfg) {
+  const encodedPath = cfg.filePath.split('/').map(encodeURIComponent).join('/');
+  const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodedPath}?ref=${encodeURIComponent(cfg.branch)}`;
+
+  const res = await fetch(url, { headers: githubHeaders(cfg.token) });
+  if (res.status === 404) {
+    return { items: [], sha: null };
+  }
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`GitHub read failed (${res.status}): ${errText}`);
+  }
+
+  const data = await res.json();
+  const decoded = Buffer.from(data.content || '', 'base64').toString('utf8').trim();
+  let items = [];
+  if (decoded) {
+    const parsed = JSON.parse(decoded);
+    if (Array.isArray(parsed)) {
+      items = parsed;
+    }
+  }
+  return { items, sha: data.sha || null };
+}
+
+async function writeToGitHub(cfg, items, sha, commitMessage) {
+  const encodedPath = cfg.filePath.split('/').map(encodeURIComponent).join('/');
+  const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodedPath}`;
+
+  const body = {
+    message: commitMessage,
+    content: Buffer.from(JSON.stringify(items, null, 2) + '\n', 'utf8').toString('base64'),
+    branch: cfg.branch,
+  };
+  if (sha) {
+    body.sha = sha;
+  }
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: githubHeaders(cfg.token),
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    const err = new Error(`GitHub write failed (${res.status}): ${errText}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  return res.json();
+}
+
+function readFromLocal(filePath) {
+  const fullPath = getLocalFilePath(filePath);
+  if (!fs.existsSync(fullPath)) {
+    return { items: [], sha: null };
+  }
+  const raw = fs.readFileSync(fullPath, 'utf8').trim();
+  if (!raw) return { items: [], sha: null };
+  const parsed = JSON.parse(raw);
+  return { items: Array.isArray(parsed) ? parsed : [], sha: null };
+}
+
+function writeToLocal(filePath, items) {
+  const fullPath = getLocalFilePath(filePath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, JSON.stringify(items, null, 2) + '\n', 'utf8');
+}
+
+async function readMovements(cfg) {
+  if (cfg.enabled) {
+    return readFromGitHub(cfg);
+  }
+  return readFromLocal(cfg.filePath);
+}
+
+async function mutateMovements(cfg, mutator, commitMessage) {
+  if (!cfg.enabled) {
+    const { items } = readFromLocal(cfg.filePath);
+    const { nextItems, result } = mutator(items);
+    writeToLocal(cfg.filePath, nextItems);
+    return result;
+  }
+
+  // Retry once on 409 conflict in case of concurrent GitHub commits
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { items, sha } = await readFromGitHub(cfg);
+    const { nextItems, result } = mutator(items);
+    try {
+      await writeToGitHub(cfg, nextItems, sha, commitMessage);
+      return result;
+    } catch (err) {
+      if (err.status === 409 && attempt === 0) {
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+function sortMovementsDesc(items) {
+  return [...items].sort((a, b) => {
+    const keyA = `${a.date || ''}T${a.time || '00:00'}`;
+    const keyB = `${b.date || ''}T${b.time || '00:00'}`;
+    if (keyA !== keyB) return keyB.localeCompare(keyA);
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
+  });
+}
+
+async function parseJsonBody(req) {
+  if (req.body && typeof req.body === 'object') {
+    return req.body;
+  }
+  if (typeof req.body === 'string' && req.body.trim()) {
+    return JSON.parse(req.body);
+  }
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 100_000) {
+        reject(new Error('Payload terlalu besar'));
+      }
+    });
+    req.on('end', () => {
+      if (!raw.trim()) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('Format JSON tidak valid'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, statusCode, payload) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.end(JSON.stringify(payload));
+}
+
+function generateId() {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `m_${Date.now()}_${rand}`;
+}
+
+module.exports = async function handler(req, res) {
+  // Handle CORS preflight if needed
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS');
+    res.end();
+    return;
+  }
+
+  const cfg = getGitHubConfig();
+  const storageMode = cfg.enabled ? 'github' : 'local';
+
+  try {
+    if (req.method === 'GET') {
+      const { items } = await readMovements(cfg);
+      return sendJson(res, 200, {
+        storage: storageMode,
+        repo: cfg.enabled ? `${cfg.owner}/${cfg.repo}` : null,
+        items: sortMovementsDesc(items),
+      });
+    }
+
+    if (req.method === 'POST') {
+      const body = await parseJsonBody(req);
+      const date = typeof body.date === 'string' ? body.date.trim() : '';
+      const time = typeof body.time === 'string' ? body.time.trim() : '';
+      const count = Number.parseInt(body.count ?? 1, 10);
+      const intensity = typeof body.intensity === 'string' && VALID_INTENSITIES.has(body.intensity)
+        ? body.intensity
+        : 'sedang';
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : '';
+
+      if (!DATE_REGEX.test(date)) {
+        return sendJson(res, 400, { error: 'Tanggal tidak valid. Gunakan format YYYY-MM-DD.' });
+      }
+      if (!TIME_REGEX.test(time)) {
+        return sendJson(res, 400, { error: 'Jam tidak valid. Gunakan format HH:MM (24 jam).' });
+      }
+      if (!Number.isInteger(count) || count < 1 || count > 99) {
+        return sendJson(res, 400, { error: 'Jumlah gerakan harus antara 1 sampai 99.' });
+      }
+
+      const newItem = {
+        id: generateId(),
+        date,
+        time,
+        count,
+        intensity,
+        note,
+        createdAt: new Date().toISOString(),
+      };
+
+      const saved = await mutateMovements(
+        cfg,
+        (items) => ({
+          nextItems: [newItem, ...items],
+          result: newItem,
+        }),
+        `Catat gerakan janin: ${date} ${time} (${count}x) [skip ci]`
+      );
+
+      return sendJson(res, 201, {
+        storage: storageMode,
+        item: saved,
+      });
+    }
+
+    if (req.method === 'DELETE') {
+      const urlObj = new URL(req.url, 'http://localhost');
+      const id = (req.query?.id || urlObj.searchParams.get('id') || '').trim();
+
+      if (!id) {
+        return sendJson(res, 400, { error: 'Parameter id wajib diisi.' });
+      }
+
+      let found = false;
+      await mutateMovements(
+        cfg,
+        (items) => {
+          const filtered = items.filter((item) => item.id !== id);
+          found = filtered.length !== items.length;
+          return { nextItems: filtered, result: found };
+        },
+        `Hapus catatan gerakan janin: ${id} [skip ci]`
+      );
+
+      if (!found) {
+        return sendJson(res, 404, { error: 'Catatan tidak ditemukan.' });
+      }
+
+      return sendJson(res, 200, {
+        storage: storageMode,
+        deletedId: id,
+      });
+    }
+
+    res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS');
+    return sendJson(res, 405, { error: 'Method tidak didukung.' });
+  } catch (err) {
+    console.error('[api/movements] Error:', err);
+    return sendJson(res, 500, {
+      error: 'Gagal memproses data. Periksa konfigurasi GitHub di environment variables.',
+      detail: err.message,
+    });
+  }
+};
