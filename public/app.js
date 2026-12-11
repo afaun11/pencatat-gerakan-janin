@@ -1,9 +1,10 @@
 (() => {
-  const APP_VERSION = '1.2.4';
+  const APP_VERSION = '1.3.0';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
   const state = {
+    babyName: '',
     items: [],
     storage: 'local',
     repo: null,
@@ -18,6 +19,14 @@
   let mutationQueue = Promise.resolve();
 
   // Elements
+  const appTitle = document.getElementById('appTitle');
+  const appSubtitle = document.getElementById('appSubtitle');
+  const editBabyNameBtn = document.getElementById('editBabyNameBtn');
+  const editBabyNameLabel = document.getElementById('editBabyNameLabel');
+  const babyNameModal = document.getElementById('babyNameModal');
+  const babyNameForm = document.getElementById('babyNameForm');
+  const babyNameInput = document.getElementById('babyNameInput');
+  const cancelBabyNameBtn = document.getElementById('cancelBabyNameBtn');
   const storageBadge = document.getElementById('storageBadge');
   const storageBadgeText = document.getElementById('storageBadgeText');
   const todayLabel = document.getElementById('todayLabel');
@@ -282,7 +291,23 @@
     hourlyChart.innerHTML = cols.join('');
   }
 
+  function renderProfile() {
+    const name = (state.babyName || '').trim();
+    if (name) {
+      appTitle.textContent = `Catatan Pergerakan ${name}`;
+      appSubtitle.textContent = `Pantau gerakan ${name} setiap hari dengan mudah`;
+      editBabyNameLabel.textContent = 'Ubah Nama';
+      document.title = `Catatan Pergerakan ${name}`;
+    } else {
+      appTitle.textContent = 'Catatan Pergerakan Janin';
+      appSubtitle.textContent = 'Pantau gerakan si kecil setiap hari dengan mudah';
+      editBabyNameLabel.textContent = 'Nama Janin';
+      document.title = 'Catatan Pergerakan Janin';
+    }
+  }
+
   function renderAll() {
+    renderProfile();
     updateStorageBadge();
     renderSummary();
     renderHourlyChart();
@@ -353,14 +378,16 @@
         throw new Error(data.error || 'Gagal memuat data');
       }
       const nextItems = Array.isArray(data.items) ? data.items : [];
-      const prevSig = getItemsSignature(state.items);
-      const nextSig = getItemsSignature(nextItems);
+      const nextBabyName = typeof data.babyName === 'string' ? data.babyName.trim() : '';
+      const prevSig = `${state.babyName}##${getItemsSignature(state.items)}`;
+      const nextSig = `${nextBabyName}##${getItemsSignature(nextItems)}`;
 
       state.storage = data.storage || 'local';
       state.repo = data.repo || null;
       state.sheetsEnabled = Boolean(data.sheetsEnabled);
 
       if (!silent || prevSig !== nextSig) {
+        state.babyName = nextBabyName;
         state.items = nextItems;
         renderAll();
         if (silent && prevSig !== nextSig) {
@@ -461,6 +488,36 @@
     });
   }
 
+  function saveBabyName(nextName) {
+    const cleaned = nextName.trim().slice(0, 40);
+    const prevName = state.babyName;
+
+    state.babyName = cleaned;
+    lastDataEtag = null;
+    babyNameModal.hidden = true;
+    renderProfile();
+    showToast(cleaned ? `Nama janin disimpan: ${cleaned}` : 'Nama janin dihapus');
+
+    enqueueMutation(async () => {
+      try {
+        const res = await fetch('/api/movements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'set-profile', babyName: cleaned }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Gagal menyimpan nama janin');
+        }
+        lastDataEtag = null;
+      } catch (err) {
+        state.babyName = prevName;
+        renderProfile();
+        showToast(`Gagal menyimpan nama: ${err.message}`, true);
+      }
+    });
+  }
+
   function exportCsv() {
     const rows = state.filterDate
       ? state.items.filter((item) => item.date === state.filterDate)
@@ -485,7 +542,11 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `catatan-gerakan-janin-${getTodayString()}.csv`;
+    const safeSlug = (state.babyName || 'janin')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'janin';
+    a.download = `catatan-gerakan-${safeSlug}-${getTodayString()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -493,6 +554,27 @@
   }
 
   // Event Listeners
+  editBabyNameBtn.addEventListener('click', () => {
+    babyNameInput.value = state.babyName || '';
+    babyNameModal.hidden = false;
+    setTimeout(() => babyNameInput.focus(), 50);
+  });
+
+  cancelBabyNameBtn.addEventListener('click', () => {
+    babyNameModal.hidden = true;
+  });
+
+  babyNameModal.addEventListener('click', (e) => {
+    if (e.target === babyNameModal) {
+      babyNameModal.hidden = true;
+    }
+  });
+
+  babyNameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveBabyName(babyNameInput.value);
+  });
+
   setTodayBtn.addEventListener('click', () => {
     dateInput.value = getTodayString();
   });
