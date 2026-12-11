@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.3.1';
+  const APP_VERSION = '1.3.2';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -489,7 +489,7 @@
     lastDataEtag = null;
     babyNameModal.hidden = true;
     renderProfile();
-    showToast(cleaned ? `Nama janin disimpan: ${cleaned}` : 'Nama janin dihapus');
+    showToast(cleaned ? `Nama baby disimpan: ${cleaned}` : 'Nama baby dihapus');
 
     enqueueMutation(async () => {
       try {
