@@ -1,7 +1,7 @@
 (() => {
-  const APP_VERSION = '1.2.2';
+  const APP_VERSION = '1.2.3';
   const DAILY_TARGET = 10;
-  const DATA_SYNC_INTERVAL_MS = 15_000;
+  const DATA_SYNC_INTERVAL_MS = 3_000;
 
   const state = {
     items: [],
@@ -52,6 +52,7 @@
   const dismissUpdateBtn = document.getElementById('dismissUpdateBtn');
 
   let toastTimer = null;
+  let lastDataEtag = null;
   let latestDetectedVersion = null;
   let dismissedVersion = null;
 
@@ -302,10 +303,26 @@
     }
 
     try {
+      const headers = { 'Cache-Control': 'no-cache' };
+      if (silent && lastDataEtag) {
+        headers['If-None-Match'] = lastDataEtag;
+      }
+
       const res = await fetch(`/api/movements?t=${Date.now()}`, {
         cache: 'no-store',
-        headers: { 'Cache-Control': 'no-cache' },
+        headers,
       });
+
+      // Tidak ada perubahan di server -> hentikan, tidak perlu unduh atau render apa pun
+      if (res.status === 304) {
+        return;
+      }
+
+      const etag = res.headers.get('etag');
+      if (etag) {
+        lastDataEtag = etag;
+      }
+
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Gagal memuat data');
@@ -361,6 +378,7 @@
       });
       if (data.storage) state.storage = data.storage;
       if (typeof data.sheetsEnabled === 'boolean') state.sheetsEnabled = data.sheetsEnabled;
+      lastDataEtag = null;
       renderAll();
       const sheetSuffix = data.sheetSynced ? ' (GitHub + Sheet)' : '';
       showToast(`Tersimpan: ${payload.date} pukul ${payload.time}${sheetSuffix}`);
@@ -386,6 +404,7 @@
         throw new Error(data.error || 'Gagal menghapus catatan');
       }
       state.items = state.items.filter((item) => item.id !== id);
+      lastDataEtag = null;
       renderAll();
       showToast('Catatan dihapus');
     } catch (err) {
