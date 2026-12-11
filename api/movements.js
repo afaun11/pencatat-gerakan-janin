@@ -184,6 +184,35 @@ function generateId() {
   return `m_${Date.now()}_${rand}`;
 }
 
+function getSheetsWebhookUrl() {
+  const url = process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim();
+  return url || null;
+}
+
+async function notifyGoogleSheets(webhookUrl, payload) {
+  if (!webhookUrl) return { synced: false, skipped: true };
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      redirect: 'follow',
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+        ? AbortSignal.timeout(8000)
+        : undefined,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.error(`[api/movements] Google Sheets HTTP ${res.status}:`, text.slice(0, 200));
+      return { synced: false, error: `HTTP ${res.status}` };
+    }
+    return { synced: true };
+  } catch (err) {
+    console.error('[api/movements] Google Sheets sync error:', err.message);
+    return { synced: false, error: err.message };
+  }
+}
+
 module.exports = async function handler(req, res) {
   // Handle CORS preflight if needed
   if (req.method === 'OPTIONS') {
@@ -195,6 +224,8 @@ module.exports = async function handler(req, res) {
 
   const cfg = getGitHubConfig();
   const storageMode = cfg.enabled ? 'github' : 'local';
+  const sheetsWebhookUrl = getSheetsWebhookUrl();
+  const sheetsEnabled = Boolean(sheetsWebhookUrl);
 
   try {
     if (req.method === 'GET') {
@@ -202,12 +233,40 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 200, {
         storage: storageMode,
         repo: cfg.enabled ? `${cfg.owner}/${cfg.repo}` : null,
+        sheetsEnabled,
         items: sortMovementsDesc(items),
       });
     }
 
     if (req.method === 'POST') {
       const body = await parseJsonBody(req);
+
+      // Endpoint sinkronisasi seluruh riwayat yang sudah ada ke Google Sheets
+      if (body.action === 'sync-sheets') {
+        if (!sheetsWebhookUrl) {
+          return sendJson(res, 400, {
+            error: 'GOOGLE_SHEETS_WEBHOOK_URL belum diatur di environment variables Vercel.',
+          });
+        }
+        const { items } = await readMovements(cfg);
+        const sheetResult = await notifyGoogleSheets(sheetsWebhookUrl, {
+          action: 'sync',
+          items: sortMovementsDesc(items),
+        });
+        if (!sheetResult.synced) {
+          return sendJson(res, 502, {
+            error: 'Gagal menyinkronkan ke Google Sheets.',
+            detail: sheetResult.error,
+          });
+        }
+        return sendJson(res, 200, {
+          storage: storageMode,
+          sheetsEnabled,
+          sheetSynced: true,
+          count: items.length,
+        });
+      }
+
       const date = typeof body.date === 'string' ? body.date.trim() : '';
       const time = typeof body.time === 'string' ? body.time.trim() : '';
       const count = Number.parseInt(body.count ?? 1, 10);
@@ -245,8 +304,15 @@ module.exports = async function handler(req, res) {
         `Catat gerakan janin: ${date} ${time} (${count}x) [skip ci]`
       );
 
+      const sheetResult = await notifyGoogleSheets(sheetsWebhookUrl, {
+        action: 'add',
+        item: saved,
+      });
+
       return sendJson(res, 201, {
         storage: storageMode,
+        sheetsEnabled,
+        sheetSynced: sheetResult.synced,
         item: saved,
       });
     }
@@ -274,8 +340,15 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 404, { error: 'Catatan tidak ditemukan.' });
       }
 
+      const sheetResult = await notifyGoogleSheets(sheetsWebhookUrl, {
+        action: 'delete',
+        id,
+      });
+
       return sendJson(res, 200, {
         storage: storageMode,
+        sheetsEnabled,
+        sheetSynced: sheetResult.synced,
         deletedId: id,
       });
     }
