@@ -313,8 +313,12 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 400, { error: 'Jumlah gerakan harus antara 1 sampai 99.' });
       }
 
+      const clientId = typeof body.id === 'string' && /^m_\d+_[a-z0-9]{4,12}$/.test(body.id.trim())
+        ? body.id.trim()
+        : generateId();
+
       const newItem = {
-        id: generateId(),
+        id: clientId,
         date,
         time,
         count,
@@ -323,19 +327,20 @@ module.exports = async function handler(req, res) {
         createdAt: new Date().toISOString(),
       };
 
-      const saved = await mutateMovements(
-        cfg,
-        (items) => ({
-          nextItems: [newItem, ...items],
-          result: newItem,
+      const [saved, sheetResult] = await Promise.all([
+        mutateMovements(
+          cfg,
+          (items) => ({
+            nextItems: [newItem, ...items],
+            result: newItem,
+          }),
+          `Catat gerakan janin: ${date} ${time} (${count}x) [skip ci]`
+        ),
+        notifyGoogleSheets(sheetsWebhookUrl, {
+          action: 'add',
+          item: newItem,
         }),
-        `Catat gerakan janin: ${date} ${time} (${count}x) [skip ci]`
-      );
-
-      const sheetResult = await notifyGoogleSheets(sheetsWebhookUrl, {
-        action: 'add',
-        item: saved,
-      });
+      ]);
 
       return sendJson(res, 201, {
         storage: storageMode,
@@ -354,24 +359,25 @@ module.exports = async function handler(req, res) {
       }
 
       let found = false;
-      await mutateMovements(
-        cfg,
-        (items) => {
-          const filtered = items.filter((item) => item.id !== id);
-          found = filtered.length !== items.length;
-          return { nextItems: filtered, result: found };
-        },
-        `Hapus catatan gerakan janin: ${id} [skip ci]`
-      );
+      const [, sheetResult] = await Promise.all([
+        mutateMovements(
+          cfg,
+          (items) => {
+            const filtered = items.filter((item) => item.id !== id);
+            found = filtered.length !== items.length;
+            return { nextItems: filtered, result: found };
+          },
+          `Hapus catatan gerakan janin: ${id} [skip ci]`
+        ),
+        notifyGoogleSheets(sheetsWebhookUrl, {
+          action: 'delete',
+          id,
+        }),
+      ]);
 
       if (!found) {
         return sendJson(res, 404, { error: 'Catatan tidak ditemukan.' });
       }
-
-      const sheetResult = await notifyGoogleSheets(sheetsWebhookUrl, {
-        action: 'delete',
-        id,
-      });
 
       return sendJson(res, 200, {
         storage: storageMode,
