@@ -38,7 +38,10 @@ async function readFromGitHub(cfg) {
   const encodedPath = cfg.filePath.split('/').map(encodeURIComponent).join('/');
   const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodedPath}?ref=${encodeURIComponent(cfg.branch)}`;
 
-  const res = await fetch(url, { headers: githubHeaders(cfg.token) });
+  const res = await fetch(url, {
+    headers: githubHeaders(cfg.token),
+    cache: 'no-store',
+  });
   if (res.status === 404) {
     return { items: [], sha: null };
   }
