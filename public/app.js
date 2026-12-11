@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.2.3';
+  const APP_VERSION = '1.2.4';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -11,9 +11,11 @@
     filterDate: '',
     chartMode: 'daily', // 'daily' | 'all'
     loading: false,
-    mutating: false,
+    pendingMutations: 0,
     syncing: false,
   };
+
+  let mutationQueue = Promise.resolve();
 
   // Elements
   const storageBadge = document.getElementById('storageBadge');
@@ -287,6 +289,29 @@
     renderHistory();
   }
 
+  function generateClientId() {
+    const rand = Math.random().toString(36).slice(2, 8);
+    return `m_${Date.now()}_${rand}`;
+  }
+
+  function sortItemsDesc(items) {
+    return [...items].sort((a, b) => {
+      const keyA = `${a.date}T${a.time}`;
+      const keyB = `${b.date}T${b.time}`;
+      if (keyA !== keyB) return keyB.localeCompare(keyA);
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    });
+  }
+
+  function enqueueMutation(task) {
+    state.pendingMutations++;
+    const run = mutationQueue.then(task, task);
+    mutationQueue = run.finally(() => {
+      state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+    });
+    return run;
+  }
+
   function getItemsSignature(items) {
     return items
       .map((it) => `${it.id}|${it.date}|${it.time}|${it.count}|${it.intensity}|${it.note || ''}`)
@@ -295,7 +320,7 @@
 
   async function loadMovements({ silent = false } = {}) {
     if (silent) {
-      if (state.loading || state.mutating || state.syncing) return;
+      if (state.loading || state.pendingMutations > 0 || state.syncing) return;
       if (document.visibilityState === 'hidden') return;
       state.syncing = true;
     } else {
@@ -357,61 +382,83 @@
     }
   }
 
-  async function saveMovement(payload, triggerButton) {
-    if (triggerButton) triggerButton.disabled = true;
-    state.mutating = true;
-    try {
-      const res = await fetch('/api/movements', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal menyimpan catatan');
+  function saveMovement(payload) {
+    const optimisticItem = {
+      id: generateClientId(),
+      date: payload.date,
+      time: payload.time,
+      count: payload.count,
+      intensity: payload.intensity || 'sedang',
+      note: payload.note || '',
+      createdAt: new Date().toISOString(),
+    };
+
+    // Update tampilan secara instan (Optimistic UI)
+    state.items = sortItemsDesc([optimisticItem, ...state.items]);
+    lastDataEtag = null;
+    renderAll();
+    showToast(`Tersimpan: ${payload.date} pukul ${payload.time}`);
+
+    // Kirim ke server di latar belakang secara berurutan agar aman dari konflik
+    enqueueMutation(async () => {
+      try {
+        const res = await fetch('/api/movements', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, id: optimisticItem.id }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Gagal menyimpan catatan');
+        }
+        if (data.storage) state.storage = data.storage;
+        if (typeof data.sheetsEnabled === 'boolean') state.sheetsEnabled = data.sheetsEnabled;
+        if (data.item) {
+          state.items = sortItemsDesc(
+            state.items.map((it) => (it.id === optimisticItem.id ? data.item : it))
+          );
+        }
+        lastDataEtag = null;
+      } catch (err) {
+        // Batalkan tampilan jika penyimpanan ke server gagal
+        state.items = state.items.filter((it) => it.id !== optimisticItem.id);
+        renderAll();
+        showToast(`Gagal menyimpan: ${err.message}`, true);
       }
-      state.items = [data.item, ...state.items].sort((a, b) => {
-        const keyA = `${a.date}T${a.time}`;
-        const keyB = `${b.date}T${b.time}`;
-        if (keyA !== keyB) return keyB.localeCompare(keyA);
-        return (b.createdAt || '').localeCompare(a.createdAt || '');
-      });
-      if (data.storage) state.storage = data.storage;
-      if (typeof data.sheetsEnabled === 'boolean') state.sheetsEnabled = data.sheetsEnabled;
-      lastDataEtag = null;
-      renderAll();
-      const sheetSuffix = data.sheetSynced ? ' (GitHub + Sheet)' : '';
-      showToast(`Tersimpan: ${payload.date} pukul ${payload.time}${sheetSuffix}`);
-      return true;
-    } catch (err) {
-      showToast(err.message, true);
-      return false;
-    } finally {
-      state.mutating = false;
-      if (triggerButton) triggerButton.disabled = false;
-    }
+    });
+
+    return true;
   }
 
-  async function deleteMovement(id) {
+  function deleteMovement(id) {
     if (!confirm('Hapus catatan pergerakan ini?')) return;
-    state.mutating = true;
-    try {
-      const res = await fetch(`/api/movements?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal menghapus catatan');
+
+    const removedItem = state.items.find((item) => item.id === id);
+    if (!removedItem) return;
+
+    // Hapus di tampilan secara instan (Optimistic UI)
+    state.items = state.items.filter((item) => item.id !== id);
+    lastDataEtag = null;
+    renderAll();
+    showToast('Catatan dihapus');
+
+    enqueueMutation(async () => {
+      try {
+        const res = await fetch(`/api/movements?id=${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Gagal menghapus catatan');
+        }
+        lastDataEtag = null;
+      } catch (err) {
+        // Kembalikan catatan jika gagal dihapus di server
+        state.items = sortItemsDesc([removedItem, ...state.items]);
+        renderAll();
+        showToast(`Gagal menghapus: ${err.message}`, true);
       }
-      state.items = state.items.filter((item) => item.id !== id);
-      lastDataEtag = null;
-      renderAll();
-      showToast('Catatan dihapus');
-    } catch (err) {
-      showToast(err.message, true);
-    } finally {
-      state.mutating = false;
-    }
+    });
   }
 
   function exportCsv() {
@@ -464,24 +511,21 @@
     countInput.value = String(Math.min(99, current + 1));
   });
 
-  quickAddBtn.addEventListener('click', async () => {
+  quickAddBtn.addEventListener('click', () => {
     const today = getTodayString();
     const nowTime = getNowTimeString();
     dateInput.value = today;
     timeInput.value = nowTime;
-    await saveMovement(
-      {
-        date: today,
-        time: nowTime,
-        count: 1,
-        intensity: 'sedang',
-        note: '',
-      },
-      quickAddBtn
-    );
+    saveMovement({
+      date: today,
+      time: nowTime,
+      count: 1,
+      intensity: 'sedang',
+      note: '',
+    });
   });
 
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const date = dateInput.value;
     const time = timeInput.value;
@@ -494,7 +538,7 @@
       return;
     }
 
-    const ok = await saveMovement({ date, time, count, intensity, note }, submitBtn);
+    const ok = saveMovement({ date, time, count, intensity, note });
     if (ok) {
       noteInput.value = '';
       countInput.value = '1';
