@@ -357,6 +357,9 @@ module.exports = async function handler(req, res) {
       if (!Number.isInteger(count) || count < 1 || count > 99) {
         return sendJson(res, 400, { error: 'Jumlah gerakan harus antara 1 sampai 99.' });
       }
+      if (!note) {
+        return sendJson(res, 400, { error: 'Catatan wajib diisi.' });
+      }
 
       const clientId = typeof body.id === 'string' && /^m_\d+_[a-z0-9]{4,12}$/.test(body.id.trim())
         ? body.id.trim()
