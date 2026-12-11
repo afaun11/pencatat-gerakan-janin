@@ -1,4 +1,5 @@
 (() => {
+  const APP_VERSION = '1.2.1';
   const DAILY_TARGET = 10;
 
   const state = {
@@ -48,7 +49,7 @@
   const dismissUpdateBtn = document.getElementById('dismissUpdateBtn');
 
   let toastTimer = null;
-  let loadedAppVersion = null;
+  let latestDetectedVersion = null;
   let dismissedVersion = null;
 
   function pad(n) {
@@ -457,18 +458,18 @@
 
   async function checkSystemUpdate() {
     try {
-      const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(`/version.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
       if (!res.ok) return;
       const data = await res.json();
       const serverVersion = typeof data.version === 'string' ? data.version.trim() : '';
       if (!serverVersion) return;
 
-      if (!loadedAppVersion) {
-        loadedAppVersion = serverVersion;
-        return;
-      }
+      latestDetectedVersion = serverVersion;
 
-      if (serverVersion !== loadedAppVersion && serverVersion !== dismissedVersion) {
+      if (serverVersion !== APP_VERSION && serverVersion !== dismissedVersion) {
         updateModal.hidden = false;
       }
     } catch {
@@ -481,17 +482,16 @@
   attachPickerClick(filterDateInput);
 
   reloadAppBtn.addEventListener('click', () => {
-    window.location.reload();
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', latestDetectedVersion || String(Date.now()));
+    window.location.replace(url.toString());
   });
 
   dismissUpdateBtn.addEventListener('click', () => {
     updateModal.hidden = true;
-    fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d && d.version) dismissedVersion = String(d.version).trim();
-      })
-      .catch(() => {});
+    if (latestDetectedVersion) {
+      dismissedVersion = latestDetectedVersion;
+    }
   });
 
   filterDateInput.addEventListener('change', () => {
@@ -556,10 +556,13 @@
   timeInput.value = getNowTimeString();
   loadMovements();
   checkSystemUpdate();
-  setInterval(checkSystemUpdate, 60_000);
+  setInterval(checkSystemUpdate, 30_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       checkSystemUpdate();
     }
   });
+  window.addEventListener('focus', checkSystemUpdate);
+  window.addEventListener('pageshow', checkSystemUpdate);
+  window.addEventListener('online', checkSystemUpdate);
 })();
