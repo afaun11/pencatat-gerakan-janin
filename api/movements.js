@@ -34,16 +34,24 @@ function githubHeaders(token) {
   };
 }
 
-async function readFromGitHub(cfg) {
+async function readFromGitHub(cfg, ifNoneMatch = '') {
   const encodedPath = cfg.filePath.split('/').map(encodeURIComponent).join('/');
   const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodedPath}?ref=${encodeURIComponent(cfg.branch)}`;
 
+  const headers = githubHeaders(cfg.token);
+  if (ifNoneMatch) {
+    headers['If-None-Match'] = ifNoneMatch;
+  }
+
   const res = await fetch(url, {
-    headers: githubHeaders(cfg.token),
+    headers,
     cache: 'no-store',
   });
+  if (res.status === 304) {
+    return { notModified: true, items: [], sha: null, etag: ifNoneMatch };
+  }
   if (res.status === 404) {
-    return { items: [], sha: null };
+    return { notModified: false, items: [], sha: null, etag: null };
   }
   if (!res.ok) {
     const errText = await res.text();
@@ -51,6 +59,7 @@ async function readFromGitHub(cfg) {
   }
 
   const data = await res.json();
+  const etag = res.headers.get('etag') || (data.sha ? `"${data.sha}"` : null);
   const decoded = Buffer.from(data.content || '', 'base64').toString('utf8').trim();
   let items = [];
   if (decoded) {
@@ -59,7 +68,7 @@ async function readFromGitHub(cfg) {
       items = parsed;
     }
   }
-  return { items, sha: data.sha || null };
+  return { notModified: false, items, sha: data.sha || null, etag };
 }
 
 async function writeToGitHub(cfg, items, sha, commitMessage) {
@@ -91,15 +100,20 @@ async function writeToGitHub(cfg, items, sha, commitMessage) {
   return res.json();
 }
 
-function readFromLocal(filePath) {
+function readFromLocal(filePath, ifNoneMatch = '') {
   const fullPath = getLocalFilePath(filePath);
   if (!fs.existsSync(fullPath)) {
-    return { items: [], sha: null };
+    return { notModified: false, items: [], sha: null, etag: '"empty"' };
+  }
+  const stat = fs.statSync(fullPath);
+  const etag = `"local-${stat.mtimeMs}-${stat.size}"`;
+  if (ifNoneMatch && ifNoneMatch === etag) {
+    return { notModified: true, items: [], sha: null, etag };
   }
   const raw = fs.readFileSync(fullPath, 'utf8').trim();
-  if (!raw) return { items: [], sha: null };
+  if (!raw) return { notModified: false, items: [], sha: null, etag };
   const parsed = JSON.parse(raw);
-  return { items: Array.isArray(parsed) ? parsed : [], sha: null };
+  return { notModified: false, items: Array.isArray(parsed) ? parsed : [], sha: null, etag };
 }
 
 function writeToLocal(filePath, items) {
@@ -108,11 +122,11 @@ function writeToLocal(filePath, items) {
   fs.writeFileSync(fullPath, JSON.stringify(items, null, 2) + '\n', 'utf8');
 }
 
-async function readMovements(cfg) {
+async function readMovements(cfg, ifNoneMatch = '') {
   if (cfg.enabled) {
-    return readFromGitHub(cfg);
+    return readFromGitHub(cfg, ifNoneMatch);
   }
-  return readFromLocal(cfg.filePath);
+  return readFromLocal(cfg.filePath, ifNoneMatch);
 }
 
 async function mutateMovements(cfg, mutator, commitMessage) {
@@ -232,12 +246,23 @@ module.exports = async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const { items } = await readMovements(cfg);
+      const ifNoneMatch = (req.headers['if-none-match'] || '').trim();
+      const result = await readMovements(cfg, ifNoneMatch);
+      if (result.notModified) {
+        res.statusCode = 304;
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+        if (result.etag) res.setHeader('ETag', result.etag);
+        res.end();
+        return;
+      }
+      if (result.etag) {
+        res.setHeader('ETag', result.etag);
+      }
       return sendJson(res, 200, {
         storage: storageMode,
         repo: cfg.enabled ? `${cfg.owner}/${cfg.repo}` : null,
         sheetsEnabled,
-        items: sortMovementsDesc(items),
+        items: sortMovementsDesc(result.items),
       });
     }
 
