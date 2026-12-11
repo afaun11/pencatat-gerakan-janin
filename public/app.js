@@ -5,7 +5,9 @@
     items: [],
     storage: 'local',
     repo: null,
+    sheetsEnabled: false,
     filterDate: '',
+    chartMode: 'daily', // 'daily' | 'all'
     loading: false,
   };
 
@@ -32,7 +34,12 @@
 
   const filterDateInput = document.getElementById('filterDateInput');
   const clearFilterBtn = document.getElementById('clearFilterBtn');
+  const syncSheetsBtn = document.getElementById('syncSheetsBtn');
   const exportCsvBtn = document.getElementById('exportCsvBtn');
+  const chartInsight = document.getElementById('chartInsight');
+  const hourlyChart = document.getElementById('hourlyChart');
+  const chartModeDailyBtn = document.getElementById('chartModeDailyBtn');
+  const chartModeAllBtn = document.getElementById('chartModeAllBtn');
   const historySummary = document.getElementById('historySummary');
   const historyList = document.getElementById('historyList');
   const toastEl = document.getElementById('toast');
@@ -93,11 +100,13 @@
     storageBadge.classList.remove('is-github', 'is-local');
     if (state.storage === 'github') {
       storageBadge.classList.add('is-github');
-      storageBadgeText.textContent = state.repo ? `GitHub: ${state.repo}` : 'Penyimpanan GitHub';
+      const base = state.repo ? `GitHub: ${state.repo}` : 'Penyimpanan GitHub';
+      storageBadgeText.textContent = state.sheetsEnabled ? `${base} + Sheet` : base;
     } else {
       storageBadge.classList.add('is-local');
-      storageBadgeText.textContent = 'Mode Lokal';
+      storageBadgeText.textContent = state.sheetsEnabled ? 'Mode Lokal + Sheet' : 'Mode Lokal';
     }
+    syncSheetsBtn.hidden = !state.sheetsEnabled;
   }
 
   function renderSummary() {
@@ -203,9 +212,73 @@
     historyList.innerHTML = html.join('');
   }
 
+  function renderHourlyChart() {
+    const today = getTodayString();
+    const activeDate = state.filterDate || today;
+    const isAllMode = state.chartMode === 'all';
+
+    chartModeDailyBtn.classList.toggle('is-active', !isAllMode);
+    chartModeDailyBtn.setAttribute('aria-selected', String(!isAllMode));
+    chartModeAllBtn.classList.toggle('is-active', isAllMode);
+    chartModeAllBtn.setAttribute('aria-selected', String(isAllMode));
+
+    const sourceItems = isAllMode
+      ? state.items
+      : state.items.filter((item) => item.date === activeDate);
+
+    const hourlyTotals = new Array(24).fill(0);
+    for (const item of sourceItems) {
+      if (!item.time || typeof item.time !== 'string') continue;
+      const hour = Number.parseInt(item.time.slice(0, 2), 10);
+      if (Number.isInteger(hour) && hour >= 0 && hour <= 23) {
+        hourlyTotals[hour] += Number(item.count) || 1;
+      }
+    }
+
+    const maxVal = Math.max(...hourlyTotals, 0);
+
+    if (maxVal === 0) {
+      chartInsight.textContent = isAllMode
+        ? 'Belum ada data pergerakan untuk ditampilkan'
+        : `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`;
+    } else {
+      const peakHours = [];
+      for (let h = 0; h < 24; h++) {
+        if (hourlyTotals[h] === maxVal) {
+          peakHours.push(`${pad(h)}:00`);
+        }
+      }
+      const peakLabel = peakHours.join(', ');
+      chartInsight.textContent = isAllMode
+        ? `Pola semua hari • Jam paling aktif: ${peakLabel} (${maxVal} gerakan)`
+        : `${formatDateIndo(activeDate)} • Paling aktif: ${peakLabel} (${maxVal} gerakan)`;
+    }
+
+    const cols = [];
+    for (let h = 0; h < 24; h++) {
+      const val = hourlyTotals[h];
+      const isPeak = maxVal > 0 && val === maxVal;
+      const heightPct = maxVal > 0 && val > 0 ? Math.max(12, Math.round((val / maxVal) * 100)) : 0;
+      const hourLabel = pad(h);
+      const tooltip = `Pukul ${hourLabel}:00–${hourLabel}:59 • ${val} gerakan`;
+
+      cols.push(`
+        <button type="button" class="chart-col ${isPeak ? 'is-peak' : ''}" data-hour="${hourLabel}" data-count="${val}" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">
+          <span class="chart-val ${isPeak ? 'is-peak' : ''}">${val > 0 ? val : ''}</span>
+          <span class="chart-bar-track">
+            <span class="chart-bar-fill ${isPeak ? 'is-peak' : ''}" style="height: ${heightPct}%"></span>
+          </span>
+          <span class="chart-hour">${hourLabel}</span>
+        </button>
+      `);
+    }
+    hourlyChart.innerHTML = cols.join('');
+  }
+
   function renderAll() {
     updateStorageBadge();
     renderSummary();
+    renderHourlyChart();
     renderHistory();
   }
 
@@ -220,6 +293,7 @@
       state.items = Array.isArray(data.items) ? data.items : [];
       state.storage = data.storage || 'local';
       state.repo = data.repo || null;
+      state.sheetsEnabled = Boolean(data.sheetsEnabled);
       renderAll();
     } catch (err) {
       historyList.innerHTML = `<div class="empty-state">Gagal memuat data: ${escapeHtml(err.message)}</div>`;
@@ -249,8 +323,10 @@
         return (b.createdAt || '').localeCompare(a.createdAt || '');
       });
       if (data.storage) state.storage = data.storage;
+      if (typeof data.sheetsEnabled === 'boolean') state.sheetsEnabled = data.sheetsEnabled;
       renderAll();
-      showToast(`Tersimpan: ${payload.date} pukul ${payload.time}`);
+      const sheetSuffix = data.sheetSynced ? ' (GitHub + Sheet)' : '';
+      showToast(`Tersimpan: ${payload.date} pukul ${payload.time}${sheetSuffix}`);
       return true;
     } catch (err) {
       showToast(err.message, true);
@@ -427,6 +503,44 @@
     state.filterDate = '';
     filterDateInput.value = '';
     renderAll();
+  });
+
+  chartModeDailyBtn.addEventListener('click', () => {
+    state.chartMode = 'daily';
+    renderHourlyChart();
+  });
+
+  chartModeAllBtn.addEventListener('click', () => {
+    state.chartMode = 'all';
+    renderHourlyChart();
+  });
+
+  hourlyChart.addEventListener('click', (e) => {
+    const col = e.target.closest('.chart-col');
+    if (!col) return;
+    const h = col.getAttribute('data-hour');
+    const c = col.getAttribute('data-count');
+    showToast(`Pukul ${h}:00–${h}:59: ${c} gerakan`);
+  });
+
+  syncSheetsBtn.addEventListener('click', async () => {
+    syncSheetsBtn.disabled = true;
+    try {
+      const res = await fetch('/api/movements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync-sheets' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal menyinkronkan ke Google Sheet');
+      }
+      showToast('Semua catatan berhasil disinkronkan ke Google Sheet');
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      syncSheetsBtn.disabled = false;
+    }
   });
 
   exportCsvBtn.addEventListener('click', exportCsv);

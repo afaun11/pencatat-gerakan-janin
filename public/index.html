@@ -58,6 +58,28 @@
         </div>
       </section>
 
+      <!-- Grafik Pergerakan per Jam -->
+      <section class="card chart-card" aria-labelledby="chartTitle">
+        <div class="chart-header">
+          <div>
+            <h2 id="chartTitle" class="card-title">Grafik Pergerakan per Jam</h2>
+            <p class="muted" id="chartInsight">Memuat grafik...</p>
+          </div>
+          <div class="segmented-control" role="tablist" aria-label="Mode grafik">
+            <button type="button" id="chartModeDailyBtn" class="segmented-btn is-active" role="tab" aria-selected="true">
+              Harian
+            </button>
+            <button type="button" id="chartModeAllBtn" class="segmented-btn" role="tab" aria-selected="false">
+              Semua Hari
+            </button>
+          </div>
+        </div>
+
+        <div class="chart-scroll">
+          <div id="hourlyChart" class="hourly-chart" aria-label="Grafik jumlah gerakan per jam dari pukul 00 sampai 23"></div>
+        </div>
+      </section>
+
       <!-- Form Input Tanggal & Jam -->
       <section class="card form-card" aria-labelledby="formTitle">
         <h2 id="formTitle" class="card-title">Catat Pergerakan</h2>
@@ -138,6 +160,7 @@
               <input type="date" id="filterDateInput" aria-label="Filter berdasarkan tanggal" />
               <button type="button" id="clearFilterBtn" class="btn btn-ghost" hidden>Semua</button>
             </div>
+            <button type="button" id="syncSheetsBtn" class="btn btn-outline" hidden>Sinkronkan Sheet</button>
             <button type="button" id="exportCsvBtn" class="btn btn-outline">Unduh CSV</button>
           </div>
         </div>

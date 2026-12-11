@@ -198,6 +198,125 @@ h1 {
   color: var(--muted);
 }
 
+/* Hourly Chart Card */
+.chart-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.chart-header .card-title {
+  margin-bottom: 2px;
+}
+
+.segmented-control {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.segmented-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.segmented-btn.is-active {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 2px 6px rgba(107, 67, 57, 0.08);
+}
+
+.chart-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.hourly-chart {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(24px, 1fr));
+  gap: 6px;
+  align-items: end;
+  min-width: 580px;
+  padding-top: 10px;
+}
+
+.chart-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chart-val {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  min-height: 16px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-val.is-peak {
+  color: var(--success);
+}
+
+.chart-bar-track {
+  width: 100%;
+  height: 112px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  border: 1px solid rgba(240, 226, 220, 0.7);
+}
+
+.chart-bar-fill {
+  width: 100%;
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(180deg, #f39a8e, #d96b6b);
+  transition: height 0.25s ease;
+}
+
+.chart-bar-fill.is-peak {
+  background: linear-gradient(180deg, #55b28c, #358a69);
+}
+
+.chart-col:hover .chart-bar-track {
+  border-color: var(--primary);
+}
+
+.chart-hour {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-col.is-peak .chart-hour {
+  color: var(--success);
+  font-weight: 700;
+}
+
 /* Form */
 .field-row {
   display: grid;
