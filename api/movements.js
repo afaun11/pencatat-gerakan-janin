@@ -34,6 +34,35 @@ function githubHeaders(token) {
   };
 }
 
+function parseStoredPayload(rawText) {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) {
+    return { babyName: '', items: [] };
+  }
+  const parsed = JSON.parse(trimmed);
+  if (Array.isArray(parsed)) {
+    return { babyName: '', items: parsed };
+  }
+  if (parsed && typeof parsed === 'object') {
+    return {
+      babyName: typeof parsed.babyName === 'string' ? parsed.babyName.trim().slice(0, 40) : '',
+      items: Array.isArray(parsed.items) ? parsed.items : [],
+    };
+  }
+  return { babyName: '', items: [] };
+}
+
+function serializeStoredPayload(store) {
+  return JSON.stringify(
+    {
+      babyName: store.babyName || '',
+      items: Array.isArray(store.items) ? store.items : [],
+    },
+    null,
+    2
+  ) + '\n';
+}
+
 async function readFromGitHub(cfg, ifNoneMatch = '') {
   const encodedPath = cfg.filePath.split('/').map(encodeURIComponent).join('/');
   const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodedPath}?ref=${encodeURIComponent(cfg.branch)}`;
@@ -48,10 +77,10 @@ async function readFromGitHub(cfg, ifNoneMatch = '') {
     cache: 'no-store',
   });
   if (res.status === 304) {
-    return { notModified: true, items: [], sha: null, etag: ifNoneMatch };
+    return { notModified: true, babyName: '', items: [], sha: null, etag: ifNoneMatch };
   }
   if (res.status === 404) {
-    return { notModified: false, items: [], sha: null, etag: null };
+    return { notModified: false, babyName: '', items: [], sha: null, etag: null };
   }
   if (!res.ok) {
     const errText = await res.text();
@@ -60,24 +89,18 @@ async function readFromGitHub(cfg, ifNoneMatch = '') {
 
   const data = await res.json();
   const etag = res.headers.get('etag') || (data.sha ? `"${data.sha}"` : null);
-  const decoded = Buffer.from(data.content || '', 'base64').toString('utf8').trim();
-  let items = [];
-  if (decoded) {
-    const parsed = JSON.parse(decoded);
-    if (Array.isArray(parsed)) {
-      items = parsed;
-    }
-  }
-  return { notModified: false, items, sha: data.sha || null, etag };
+  const decoded = Buffer.from(data.content || '', 'base64').toString('utf8');
+  const { babyName, items } = parseStoredPayload(decoded);
+  return { notModified: false, babyName, items, sha: data.sha || null, etag };
 }
 
-async function writeToGitHub(cfg, items, sha, commitMessage) {
+async function writeToGitHub(cfg, store, sha, commitMessage) {
   const encodedPath = cfg.filePath.split('/').map(encodeURIComponent).join('/');
   const url = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/${encodedPath}`;
 
   const body = {
     message: commitMessage,
-    content: Buffer.from(JSON.stringify(items, null, 2) + '\n', 'utf8').toString('base64'),
+    content: Buffer.from(serializeStoredPayload(store), 'utf8').toString('base64'),
     branch: cfg.branch,
   };
   if (sha) {
@@ -103,23 +126,22 @@ async function writeToGitHub(cfg, items, sha, commitMessage) {
 function readFromLocal(filePath, ifNoneMatch = '') {
   const fullPath = getLocalFilePath(filePath);
   if (!fs.existsSync(fullPath)) {
-    return { notModified: false, items: [], sha: null, etag: '"empty"' };
+    return { notModified: false, babyName: '', items: [], sha: null, etag: '"empty"' };
   }
   const stat = fs.statSync(fullPath);
   const etag = `"local-${stat.mtimeMs}-${stat.size}"`;
   if (ifNoneMatch && ifNoneMatch === etag) {
-    return { notModified: true, items: [], sha: null, etag };
+    return { notModified: true, babyName: '', items: [], sha: null, etag };
   }
-  const raw = fs.readFileSync(fullPath, 'utf8').trim();
-  if (!raw) return { notModified: false, items: [], sha: null, etag };
-  const parsed = JSON.parse(raw);
-  return { notModified: false, items: Array.isArray(parsed) ? parsed : [], sha: null, etag };
+  const raw = fs.readFileSync(fullPath, 'utf8');
+  const { babyName, items } = parseStoredPayload(raw);
+  return { notModified: false, babyName, items, sha: null, etag };
 }
 
-function writeToLocal(filePath, items) {
+function writeToLocal(filePath, store) {
   const fullPath = getLocalFilePath(filePath);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  fs.writeFileSync(fullPath, JSON.stringify(items, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(fullPath, serializeStoredPayload(store), 'utf8');
 }
 
 async function readMovements(cfg, ifNoneMatch = '') {
@@ -129,20 +151,20 @@ async function readMovements(cfg, ifNoneMatch = '') {
   return readFromLocal(cfg.filePath, ifNoneMatch);
 }
 
-async function mutateMovements(cfg, mutator, commitMessage) {
+async function mutateStore(cfg, mutator, commitMessage) {
   if (!cfg.enabled) {
-    const { items } = readFromLocal(cfg.filePath);
-    const { nextItems, result } = mutator(items);
-    writeToLocal(cfg.filePath, nextItems);
+    const { babyName, items } = readFromLocal(cfg.filePath);
+    const { nextStore, result } = mutator({ babyName, items });
+    writeToLocal(cfg.filePath, nextStore);
     return result;
   }
 
   // Retry once on 409 conflict in case of concurrent GitHub commits
   for (let attempt = 0; attempt < 2; attempt++) {
-    const { items, sha } = await readFromGitHub(cfg);
-    const { nextItems, result } = mutator(items);
+    const { babyName, items, sha } = await readFromGitHub(cfg);
+    const { nextStore, result } = mutator({ babyName, items });
     try {
-      await writeToGitHub(cfg, nextItems, sha, commitMessage);
+      await writeToGitHub(cfg, nextStore, sha, commitMessage);
       return result;
     } catch (err) {
       if (err.status === 409 && attempt === 0) {
@@ -262,12 +284,35 @@ module.exports = async function handler(req, res) {
         storage: storageMode,
         repo: cfg.enabled ? `${cfg.owner}/${cfg.repo}` : null,
         sheetsEnabled,
+        babyName: result.babyName || '',
         items: sortMovementsDesc(result.items),
       });
     }
 
     if (req.method === 'POST') {
       const body = await parseJsonBody(req);
+
+      // Endpoint ubah nama janin
+      if (body.action === 'set-profile') {
+        const babyName = typeof body.babyName === 'string'
+          ? body.babyName.trim().slice(0, 40)
+          : '';
+        await mutateStore(
+          cfg,
+          (store) => ({
+            nextStore: { ...store, babyName },
+            result: babyName,
+          }),
+          babyName
+            ? `Perbarui nama janin: ${babyName} [skip ci]`
+            : `Hapus nama janin [skip ci]`
+        );
+        return sendJson(res, 200, {
+          storage: storageMode,
+          sheetsEnabled,
+          babyName,
+        });
+      }
 
       // Endpoint sinkronisasi seluruh riwayat yang sudah ada ke Google Sheets
       if (body.action === 'sync-sheets') {
@@ -328,10 +373,10 @@ module.exports = async function handler(req, res) {
       };
 
       const [saved, sheetResult] = await Promise.all([
-        mutateMovements(
+        mutateStore(
           cfg,
-          (items) => ({
-            nextItems: [newItem, ...items],
+          (store) => ({
+            nextStore: { ...store, items: [newItem, ...store.items] },
             result: newItem,
           }),
           `Catat gerakan janin: ${date} ${time} (${count}x) [skip ci]`
@@ -360,12 +405,12 @@ module.exports = async function handler(req, res) {
 
       let found = false;
       const [, sheetResult] = await Promise.all([
-        mutateMovements(
+        mutateStore(
           cfg,
-          (items) => {
-            const filtered = items.filter((item) => item.id !== id);
-            found = filtered.length !== items.length;
-            return { nextItems: filtered, result: found };
+          (store) => {
+            const filtered = store.items.filter((item) => item.id !== id);
+            found = filtered.length !== store.items.length;
+            return { nextStore: { ...store, items: filtered }, result: found };
           },
           `Hapus catatan gerakan janin: ${id} [skip ci]`
         ),
