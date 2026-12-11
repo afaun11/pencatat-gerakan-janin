@@ -1,6 +1,7 @@
 (() => {
-  const APP_VERSION = '1.2.1';
+  const APP_VERSION = '1.2.2';
   const DAILY_TARGET = 10;
+  const DATA_SYNC_INTERVAL_MS = 15_000;
 
   const state = {
     items: [],
@@ -10,6 +11,8 @@
     filterDate: '',
     chartMode: 'daily', // 'daily' | 'all'
     loading: false,
+    mutating: false,
+    syncing: false,
   };
 
   // Elements
@@ -283,30 +286,63 @@
     renderHistory();
   }
 
-  async function loadMovements() {
-    state.loading = true;
+  function getItemsSignature(items) {
+    return items
+      .map((it) => `${it.id}|${it.date}|${it.time}|${it.count}|${it.intensity}|${it.note || ''}`)
+      .join(';;');
+  }
+
+  async function loadMovements({ silent = false } = {}) {
+    if (silent) {
+      if (state.loading || state.mutating || state.syncing) return;
+      if (document.visibilityState === 'hidden') return;
+      state.syncing = true;
+    } else {
+      state.loading = true;
+    }
+
     try {
-      const res = await fetch('/api/movements', { cache: 'no-store' });
+      const res = await fetch(`/api/movements?t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Gagal memuat data');
       }
-      state.items = Array.isArray(data.items) ? data.items : [];
+      const nextItems = Array.isArray(data.items) ? data.items : [];
+      const prevSig = getItemsSignature(state.items);
+      const nextSig = getItemsSignature(nextItems);
+
       state.storage = data.storage || 'local';
       state.repo = data.repo || null;
       state.sheetsEnabled = Boolean(data.sheetsEnabled);
-      renderAll();
+
+      if (!silent || prevSig !== nextSig) {
+        state.items = nextItems;
+        renderAll();
+        if (silent && prevSig !== nextSig) {
+          showToast('Data diperbarui dari perangkat lain');
+        }
+      }
     } catch (err) {
-      historyList.innerHTML = `<div class="empty-state">Gagal memuat data: ${escapeHtml(err.message)}</div>`;
-      storageBadgeText.textContent = 'Gagal terhubung';
-      showToast(err.message, true);
+      if (!silent) {
+        historyList.innerHTML = `<div class="empty-state">Gagal memuat data: ${escapeHtml(err.message)}</div>`;
+        storageBadgeText.textContent = 'Gagal terhubung';
+        showToast(err.message, true);
+      }
     } finally {
-      state.loading = false;
+      if (silent) {
+        state.syncing = false;
+      } else {
+        state.loading = false;
+      }
     }
   }
 
   async function saveMovement(payload, triggerButton) {
     if (triggerButton) triggerButton.disabled = true;
+    state.mutating = true;
     try {
       const res = await fetch('/api/movements', {
         method: 'POST',
@@ -333,12 +369,14 @@
       showToast(err.message, true);
       return false;
     } finally {
+      state.mutating = false;
       if (triggerButton) triggerButton.disabled = false;
     }
   }
 
   async function deleteMovement(id) {
     if (!confirm('Hapus catatan pergerakan ini?')) return;
+    state.mutating = true;
     try {
       const res = await fetch(`/api/movements?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -352,6 +390,8 @@
       showToast('Catatan dihapus');
     } catch (err) {
       showToast(err.message, true);
+    } finally {
+      state.mutating = false;
     }
   }
 
@@ -556,13 +596,22 @@
   timeInput.value = getNowTimeString();
   loadMovements();
   checkSystemUpdate();
+
+  // Sinkronisasi otomatis antar perangkat (tanpa perlu database/WebSocket)
+  setInterval(() => loadMovements({ silent: true }), DATA_SYNC_INTERVAL_MS);
   setInterval(checkSystemUpdate, 30_000);
+
+  function onDeviceWake() {
+    checkSystemUpdate();
+    loadMovements({ silent: true });
+  }
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      checkSystemUpdate();
+      onDeviceWake();
     }
   });
-  window.addEventListener('focus', checkSystemUpdate);
-  window.addEventListener('pageshow', checkSystemUpdate);
-  window.addEventListener('online', checkSystemUpdate);
+  window.addEventListener('focus', onDeviceWake);
+  window.addEventListener('pageshow', onDeviceWake);
+  window.addEventListener('online', onDeviceWake);
 })();
