@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.3.2';
+  const APP_VERSION = '1.4.0';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -9,6 +9,9 @@
     storage: 'local',
     repo: null,
     sheetsEnabled: false,
+    activeTab: 'record', // 'record' | 'history'
+    openDates: new Set(),
+    hasInitializedOpenDates: false,
     filterDate: '',
     chartMode: 'daily', // 'daily' | 'all'
     loading: false,
@@ -33,9 +36,16 @@
   const progressText = document.getElementById('progressText');
   const lastMovementText = document.getElementById('lastMovementText');
 
+  const tabRecordBtn = document.getElementById('tabRecordBtn');
+  const tabHistoryBtn = document.getElementById('tabHistoryBtn');
+  const historyTabCount = document.getElementById('historyTabCount');
+  const recordView = document.getElementById('recordView');
+  const historyView = document.getElementById('historyView');
+
   const form = document.getElementById('movementForm');
   const dateInput = document.getElementById('dateInput');
-  const timeInput = document.getElementById('timeInput');
+  const hourSelect = document.getElementById('hourSelect');
+  const minuteSelect = document.getElementById('minuteSelect');
   const countInput = document.getElementById('countInput');
   const noteInput = document.getElementById('noteInput');
   const submitBtn = document.getElementById('submitBtn');
@@ -66,6 +76,43 @@
 
   function pad(n) {
     return String(n).padStart(2, '0');
+  }
+
+  function initTimeSelects() {
+    const hourOpts = [];
+    for (let h = 0; h < 24; h++) {
+      const v = pad(h);
+      hourOpts.push(`<option value="${v}">${v}</option>`);
+    }
+    hourSelect.innerHTML = hourOpts.join('');
+
+    const minOpts = [];
+    for (let m = 0; m < 60; m++) {
+      const v = pad(m);
+      minOpts.push(`<option value="${v}">${v}</option>`);
+    }
+    minuteSelect.innerHTML = minOpts.join('');
+  }
+
+  function setTimeSelects(timeStr) {
+    const [h = '00', m = '00'] = String(timeStr || '00:00').split(':');
+    hourSelect.value = pad(Number.parseInt(h, 10) || 0);
+    minuteSelect.value = pad(Number.parseInt(m, 10) || 0);
+  }
+
+  function getSelectedTimeString() {
+    return `${hourSelect.value || '00'}:${minuteSelect.value || '00'}`;
+  }
+
+  function setActiveTab(tab) {
+    state.activeTab = tab === 'history' ? 'history' : 'record';
+    const isHistory = state.activeTab === 'history';
+    tabRecordBtn.classList.toggle('is-active', !isHistory);
+    tabRecordBtn.setAttribute('aria-selected', String(!isHistory));
+    tabHistoryBtn.classList.toggle('is-active', isHistory);
+    tabHistoryBtn.setAttribute('aria-selected', String(isHistory));
+    recordView.hidden = isHistory;
+    historyView.hidden = !isHistory;
   }
 
   function getTodayString() {
@@ -159,6 +206,8 @@
       ? state.items.filter((item) => item.date === state.filterDate)
       : state.items;
 
+    historyTabCount.textContent = String(state.items.length);
+
     const totalMovements = filtered.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
     historySummary.textContent =
       filtered.length > 0
@@ -170,7 +219,7 @@
     if (filtered.length === 0) {
       historyList.innerHTML = state.filterDate
         ? `<div class="empty-state">Tidak ada catatan pergerakan pada tanggal ${escapeHtml(formatDateIndo(state.filterDate))}.</div>`
-        : `<div class="empty-state">Belum ada catatan pergerakan janin. Isi tanggal, jam, dan catatan di form atas lalu klik <strong>Simpan Catatan</strong>.</div>`;
+        : `<div class="empty-state">Belum ada catatan pergerakan janin. Isi tanggal, jam, dan catatan di tab <strong>Catat Gerakan</strong>.</div>`;
       return;
     }
 
@@ -183,41 +232,63 @@
       groups.get(item.date).push(item);
     }
 
+    // Secara default buka hari terbaru saja agar daftar tetap ringkas
+    const dates = Array.from(groups.keys());
+    if (!state.hasInitializedOpenDates && dates.length > 0) {
+      state.openDates.add(dates[0]);
+      state.hasInitializedOpenDates = true;
+    }
+    if (state.filterDate && groups.has(state.filterDate)) {
+      state.openDates.add(state.filterDate);
+    }
+
     const html = [];
     for (const [dateStr, items] of groups.entries()) {
       const dayTotal = items.reduce((sum, it) => sum + (Number(it.count) || 1), 0);
       const isGood = dayTotal >= DAILY_TARGET;
+      const isOpen = state.openDates.has(dateStr);
+      const latestTime = items[0]?.time || '-';
       html.push(`
-        <div class="date-group">
-          <div class="date-group-header">
-            <span class="date-group-title">${escapeHtml(formatDateIndo(dateStr))}</span>
-            <span class="date-group-total ${isGood ? 'is-good' : ''}">${dayTotal} gerakan</span>
-          </div>
-          ${items
-            .map(
-              (item) => `
-            <div class="movement-item" data-id="${escapeHtml(item.id)}">
-              <div class="movement-left">
-                <span class="time-badge">${escapeHtml(item.time)}</span>
-                <div class="movement-info">
-                  <div class="movement-meta">
-                    <span class="movement-count">${Number(item.count) || 1} gerakan</span>
-                    <span class="tag tag-${escapeHtml(item.intensity || 'sedang')}">${escapeHtml(item.intensity || 'sedang')}</span>
-                  </div>
-                  ${item.note ? `<p class="movement-note">${escapeHtml(item.note)}</p>` : ''}
-                </div>
-              </div>
-              <button type="button" class="delete-btn" data-delete-id="${escapeHtml(item.id)}" title="Hapus catatan" aria-label="Hapus catatan pukul ${escapeHtml(item.time)}">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 6h18" />
-                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                </svg>
-              </button>
+        <div class="date-group ${isOpen ? 'is-open' : ''}" data-date-group="${escapeHtml(dateStr)}">
+          <button type="button" class="date-group-toggle" data-toggle-date="${escapeHtml(dateStr)}" aria-expanded="${isOpen}">
+            <div class="date-group-left">
+              <span class="date-group-title">${escapeHtml(formatDateIndo(dateStr))}</span>
+              <span class="date-group-sub">${items.length} catatan • terakhir pukul ${escapeHtml(latestTime)}</span>
             </div>
-          `
-            )
-            .join('')}
+            <div class="date-group-right">
+              <span class="date-group-total ${isGood ? 'is-good' : ''}">${dayTotal} gerakan</span>
+              <svg class="date-group-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+          </button>
+          <div class="date-group-body">
+            ${items
+              .map(
+                (item) => `
+              <div class="movement-item" data-id="${escapeHtml(item.id)}">
+                <div class="movement-left">
+                  <span class="time-badge">${escapeHtml(item.time)}</span>
+                  <div class="movement-info">
+                    <div class="movement-meta">
+                      <span class="movement-count">${Number(item.count) || 1} gerakan</span>
+                      <span class="tag tag-${escapeHtml(item.intensity || 'sedang')}">${escapeHtml(item.intensity || 'sedang')}</span>
+                    </div>
+                    ${item.note ? `<p class="movement-note">${escapeHtml(item.note)}</p>` : ''}
+                  </div>
+                </div>
+                <button type="button" class="delete-btn" data-delete-id="${escapeHtml(item.id)}" title="Hapus catatan" aria-label="Hapus catatan pukul ${escapeHtml(item.time)}">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  </svg>
+                </button>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
         </div>
       `);
     }
@@ -547,6 +618,9 @@
   }
 
   // Event Listeners
+  tabRecordBtn.addEventListener('click', () => setActiveTab('record'));
+  tabHistoryBtn.addEventListener('click', () => setActiveTab('history'));
+
   editBabyNameBtn.addEventListener('click', () => {
     babyNameInput.value = state.babyName || '';
     babyNameModal.hidden = false;
@@ -573,7 +647,7 @@
   });
 
   setNowBtn.addEventListener('click', () => {
-    timeInput.value = getNowTimeString();
+    setTimeSelects(getNowTimeString());
   });
 
   decCountBtn.addEventListener('click', () => {
@@ -589,7 +663,7 @@
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const date = dateInput.value;
-    const time = timeInput.value;
+    const time = getSelectedTimeString();
     const count = Number.parseInt(countInput.value, 10) || 1;
     const intensity = form.querySelector('input[name="intensity"]:checked')?.value || 'sedang';
     const note = noteInput.value.trim();
@@ -597,16 +671,16 @@
     if (!date || !time || !note) {
       showToast('Tanggal, jam, dan catatan wajib diisi', true);
       if (!date) dateInput.focus();
-      else if (!time) timeInput.focus();
       else noteInput.focus();
       return;
     }
 
     const ok = saveMovement({ date, time, count, intensity, note });
     if (ok) {
+      state.openDates.add(date);
       noteInput.value = '';
       countInput.value = '1';
-      timeInput.value = getNowTimeString();
+      setTimeSelects(getNowTimeString());
     }
   });
 
@@ -645,7 +719,6 @@
   }
 
   attachPickerClick(dateInput);
-  attachPickerClick(timeInput);
   attachPickerClick(filterDateInput);
 
   reloadAppBtn.addEventListener('click', () => {
@@ -713,14 +786,28 @@
   exportCsvBtn.addEventListener('click', exportCsv);
 
   historyList.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-delete-id]');
-    if (!btn) return;
-    deleteMovement(btn.getAttribute('data-delete-id'));
+    const deleteBtn = e.target.closest('[data-delete-id]');
+    if (deleteBtn) {
+      deleteMovement(deleteBtn.getAttribute('data-delete-id'));
+      return;
+    }
+    const toggleBtn = e.target.closest('[data-toggle-date]');
+    if (toggleBtn) {
+      const dateStr = toggleBtn.getAttribute('data-toggle-date');
+      if (state.openDates.has(dateStr)) {
+        state.openDates.delete(dateStr);
+      } else {
+        state.openDates.add(dateStr);
+      }
+      renderHistory();
+    }
   });
 
   // Init default date & time
+  initTimeSelects();
   dateInput.value = getTodayString();
-  timeInput.value = getNowTimeString();
+  setTimeSelects(getNowTimeString());
+  setActiveTab('record');
   loadMovements();
   checkSystemUpdate();
 
