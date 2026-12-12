@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.4.0" />
+  <link rel="stylesheet" href="/styles.css?v=1.4.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -126,13 +126,19 @@
 
             <div class="field">
               <div class="label-row">
-                <label for="hourSelect">Jam</label>
+                <label for="hourSelect">Waktu</label>
                 <button type="button" class="link-btn" id="setNowBtn">Sekarang</button>
               </div>
               <div class="time-select-group">
-                <select id="hourSelect" name="hour" aria-label="Pilih jam" required></select>
+                <div class="time-select-item">
+                  <select id="hourSelect" name="hour" aria-label="Pilih jam" required></select>
+                  <span class="time-sub-label">Jam</span>
+                </div>
                 <span class="time-sep" aria-hidden="true">:</span>
-                <select id="minuteSelect" name="minute" aria-label="Pilih menit" required></select>
+                <div class="time-select-item">
+                  <select id="minuteSelect" name="minute" aria-label="Pilih menit" required></select>
+                  <span class="time-sub-label">Menit</span>
+                </div>
               </div>
             </div>
           </div>
@@ -198,8 +204,7 @@
               <input type="date" id="filterDateInput" aria-label="Filter berdasarkan tanggal" />
               <button type="button" id="clearFilterBtn" class="btn btn-ghost" hidden>Semua</button>
             </div>
-            <button type="button" id="syncSheetsBtn" class="btn btn-outline" hidden>Sinkronkan Sheet</button>
-            <button type="button" id="exportCsvBtn" class="btn btn-outline">Unduh CSV</button>
+            <button type="button" id="exportExcelBtn" class="btn btn-outline">Unduh Excel</button>
           </div>
         </div>
 
@@ -261,6 +266,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/app.js?v=1.4.0"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="/app.js?v=1.4.1" defer></script>
 </body>
 </html>

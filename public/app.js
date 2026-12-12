@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -56,8 +56,7 @@
 
   const filterDateInput = document.getElementById('filterDateInput');
   const clearFilterBtn = document.getElementById('clearFilterBtn');
-  const syncSheetsBtn = document.getElementById('syncSheetsBtn');
-  const exportCsvBtn = document.getElementById('exportCsvBtn');
+  const exportExcelBtn = document.getElementById('exportExcelBtn');
   const chartInsight = document.getElementById('chartInsight');
   const hourlyChart = document.getElementById('hourlyChart');
   const chartModeDailyBtn = document.getElementById('chartModeDailyBtn');
@@ -166,7 +165,6 @@
       storageBadge.classList.add('is-local');
       storageBadgeText.textContent = state.sheetsEnabled ? 'Mode Lokal + Sheet' : 'Mode Lokal';
     }
-    syncSheetsBtn.hidden = !state.sheetsEnabled;
   }
 
   function renderSummary() {
@@ -582,35 +580,116 @@
     });
   }
 
-  function exportCsv() {
-    const rows = state.filterDate
+  function formatDateTimeWib(isoStr) {
+    if (!isoStr) return '';
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return String(isoStr);
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(dt).replace(/\./g, ':');
+  }
+
+  function exportExcel() {
+    const filtered = state.filterDate
       ? state.items.filter((item) => item.date === state.filterDate)
       : state.items;
 
-    if (rows.length === 0) {
+    if (filtered.length === 0) {
       showToast('Belum ada data untuk diunduh', true);
       return;
     }
 
-    const header = ['Tanggal', 'Jam', 'Jumlah Gerakan', 'Intensitas', 'Catatan'];
-    const csvLines = [
-      header.join(','),
-      ...rows.map((r) =>
-        [r.date, r.time, r.count ?? 1, r.intensity || 'sedang', r.note || '']
-          .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
-          .join(',')
-      ),
-    ];
+    // Urutkan rapi berdasarkan Tanggal naik, lalu Jam naik
+    const sorted = [...filtered].sort((a, b) => {
+      const keyA = `${a.date || ''}T${a.time || '00:00'}`;
+      const keyB = `${b.date || ''}T${b.time || '00:00'}`;
+      return keyA.localeCompare(keyB);
+    });
 
-    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
+    const totalGerakan = sorted.reduce((sum, r) => sum + (Number(r.count) || 1), 0);
     const safeSlug = (state.babyName || 'janin')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'janin';
-    a.download = `catatan-gerakan-${safeSlug}-${getTodayString()}.csv`;
+    const baseFilename = `catatan-gerakan-${safeSlug}-${getTodayString()}`;
+
+    const sheetRows = sorted.map((r, idx) => ({
+      No: idx + 1,
+      Tanggal: r.date || '',
+      Jam: r.time || '',
+      'Jumlah Gerakan': Number(r.count) || 1,
+      Intensitas: r.intensity ? r.intensity.charAt(0).toUpperCase() + r.intensity.slice(1) : 'Sedang',
+      Catatan: r.note || '',
+      'Waktu Dicatat (WIB)': formatDateTimeWib(r.createdAt),
+    }));
+
+    // Tambahkan baris ringkasan total di bagian bawah
+    sheetRows.push({
+      No: '',
+      Tanggal: '',
+      Jam: 'TOTAL',
+      'Jumlah Gerakan': totalGerakan,
+      Intensitas: '',
+      Catatan: `${sorted.length} catatan`,
+      'Waktu Dicatat (WIB)': '',
+    });
+
+    if (window.XLSX && window.XLSX.utils) {
+      const ws = window.XLSX.utils.json_to_sheet(sheetRows);
+      ws['!cols'] = [
+        { wch: 5 },
+        { wch: 13 },
+        { wch: 8 },
+        { wch: 16 },
+        { wch: 12 },
+        { wch: 34 },
+        { wch: 22 },
+      ];
+      const wb = window.XLSX.utils.book_new();
+      const tabName = (state.babyName || 'Catatan Gerakan').slice(0, 31).replace(/[\\/?*[\]:]/g, '');
+      window.XLSX.utils.book_append_sheet(wb, ws, tabName || 'Catatan Gerakan');
+      window.XLSX.writeFile(wb, `${baseFilename}.xlsx`);
+      return;
+    }
+
+    // Fallback HTML-table Excel (.xls) jika CDN sedang offline
+    const headers = Object.keys(sheetRows[0]);
+    const tableHtml = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+      <head><meta charset="UTF-8" /></head>
+      <body>
+        <table border="1">
+          <thead>
+            <tr style="background:#fdecec;font-weight:bold;">
+              ${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${sheetRows
+              .map(
+                (row) =>
+                  `<tr>${headers
+                    .map((h) => `<td>${escapeHtml(row[h])}</td>`)
+                    .join('')}</tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+    const blob = new Blob(['\uFEFF' + tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${baseFilename}.xls`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -763,27 +842,7 @@
     showToast(`Pukul ${h}:00–${h}:59: ${c} gerakan`);
   });
 
-  syncSheetsBtn.addEventListener('click', async () => {
-    syncSheetsBtn.disabled = true;
-    try {
-      const res = await fetch('/api/movements', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sync-sheets' }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal menyinkronkan ke Google Sheet');
-      }
-      showToast('Semua catatan berhasil disinkronkan ke Google Sheet');
-    } catch (err) {
-      showToast(err.message, true);
-    } finally {
-      syncSheetsBtn.disabled = false;
-    }
-  });
-
-  exportCsvBtn.addEventListener('click', exportCsv);
+  exportExcelBtn.addEventListener('click', exportExcel);
 
   historyList.addEventListener('click', (e) => {
     const deleteBtn = e.target.closest('[data-delete-id]');
