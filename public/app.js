@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.4.2';
+  const APP_VERSION = '1.4.3';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -47,7 +47,7 @@
   const hourSelect = document.getElementById('hourSelect');
   const minuteSelect = document.getElementById('minuteSelect');
   const countInput = document.getElementById('countInput');
-  const noteInput = document.getElementById('noteInput');
+  const customNoteInput = document.getElementById('customNoteInput');
   const submitBtn = document.getElementById('submitBtn');
   const setTodayBtn = document.getElementById('setTodayBtn');
   const setNowBtn = document.getElementById('setNowBtn');
@@ -749,25 +749,49 @@
     countInput.value = String(Math.min(99, current + 1));
   });
 
+  form.addEventListener('change', (e) => {
+    if (e.target && e.target.name === 'noteOption') {
+      const isOther = e.target.value === '__other__';
+      customNoteInput.hidden = !isOther;
+      if (isOther) {
+        customNoteInput.focus();
+      } else {
+        customNoteInput.value = '';
+      }
+    }
+  });
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const date = dateInput.value;
     const time = getSelectedTimeString();
     const count = Number.parseInt(countInput.value, 10) || 1;
     const intensity = form.querySelector('input[name="intensity"]:checked')?.value || 'sedang';
-    const note = noteInput.value.trim();
+    const selectedNoteRadio = form.querySelector('input[name="noteOption"]:checked');
+    const note = selectedNoteRadio
+      ? selectedNoteRadio.value === '__other__'
+        ? customNoteInput.value.trim()
+        : selectedNoteRadio.value
+      : '';
 
     if (!date || !time || !note) {
-      showToast('Tanggal, jam, dan catatan wajib diisi', true);
+      showToast(
+        selectedNoteRadio && selectedNoteRadio.value === '__other__'
+          ? 'Tulis catatan lainnya terlebih dahulu'
+          : 'Tanggal, waktu, dan catatan wajib dipilih',
+        true
+      );
       if (!date) dateInput.focus();
-      else noteInput.focus();
+      else if (selectedNoteRadio && selectedNoteRadio.value === '__other__') customNoteInput.focus();
       return;
     }
 
     const ok = saveMovement({ date, time, count, intensity, note });
     if (ok) {
       state.openDates.add(date);
-      noteInput.value = '';
+      if (selectedNoteRadio) selectedNoteRadio.checked = false;
+      customNoteInput.value = '';
+      customNoteInput.hidden = true;
       countInput.value = '1';
       setTimeSelects(getNowTimeString());
     }

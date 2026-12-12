@@ -625,6 +625,29 @@ select:focus {
   gap: 8px;
 }
 
+/* Note option pills */
+.note-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.note-options .pill-radio span {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.custom-note-input {
+  margin-top: 8px;
+}
+
+.custom-note-input[hidden] {
+  display: none;
+}
+
 .pill-radio {
   position: relative;
   cursor: pointer;
@@ -1072,6 +1095,10 @@ select:focus {
 @media (max-width: 600px) {
   .field-row {
     grid-template-columns: 1fr;
+  }
+
+  .note-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .summary-top {

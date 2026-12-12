@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.4.2" />
+  <link rel="stylesheet" href="/styles.css?v=1.4.3" />
 </head>
 <body>
   <div class="app-shell">
@@ -179,14 +179,40 @@
           </div>
 
           <div class="field">
-            <label for="noteInput">Catatan <span class="required-mark">*</span></label>
+            <label>Catatan / Kondisi <span class="required-mark">*</span></label>
+            <div class="note-options" role="radiogroup" aria-label="Pilih catatan kondisi">
+              <label class="pill-radio">
+                <input type="radio" name="noteOption" value="Setelah Makan" />
+                <span>Setelah Makan</span>
+              </label>
+              <label class="pill-radio">
+                <input type="radio" name="noteOption" value="Saat Berbaring" />
+                <span>Saat Berbaring</span>
+              </label>
+              <label class="pill-radio">
+                <input type="radio" name="noteOption" value="Saat Beraktivitas" />
+                <span>Saat Beraktivitas</span>
+              </label>
+              <label class="pill-radio">
+                <input type="radio" name="noteOption" value="Saat Diajak Mengobrol" />
+                <span>Saat Diajak Mengobrol</span>
+              </label>
+              <label class="pill-radio">
+                <input type="radio" name="noteOption" value="Saat di Perjalanan" />
+                <span>Saat di Perjalanan</span>
+              </label>
+              <label class="pill-radio">
+                <input type="radio" name="noteOption" value="__other__" />
+                <span>Lainnya</span>
+              </label>
+            </div>
             <input
               type="text"
-              id="noteInput"
-              name="note"
+              id="customNoteInput"
+              class="custom-note-input"
               maxlength="200"
-              required
-              placeholder="Contoh: Aktif setelah makan siang, berbaring miring kiri..."
+              placeholder="Tulis catatan lainnya..."
+              hidden
             />
           </div>
 
@@ -274,6 +300,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.4.2" defer></script>
+  <script src="/app.js?v=1.4.3" defer></script>
 </body>
 </html>
