@@ -354,6 +354,13 @@ h1 {
   margin-bottom: 2px;
 }
 
+.chart-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .segmented-control {
   display: inline-flex;
   padding: 3px;

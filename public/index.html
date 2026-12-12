@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.4.1" />
+  <link rel="stylesheet" href="/styles.css?v=1.4.2" />
 </head>
 <body>
   <div class="app-shell">
@@ -96,13 +96,19 @@
             <h2 id="chartTitle" class="card-title">Grafik Pergerakan per Jam</h2>
             <p class="muted" id="chartInsight">Memuat grafik...</p>
           </div>
-          <div class="segmented-control" role="tablist" aria-label="Mode grafik">
-            <button type="button" id="chartModeDailyBtn" class="segmented-btn is-active" role="tab" aria-selected="true">
-              Harian
-            </button>
-            <button type="button" id="chartModeAllBtn" class="segmented-btn" role="tab" aria-selected="false">
-              Semua Hari
-            </button>
+          <div class="chart-controls">
+            <div class="filter-wrap" id="dashboardDateWrap">
+              <input type="date" id="dashboardDateInput" aria-label="Pilih tanggal grafik dan ringkasan" />
+              <button type="button" id="dashboardTodayBtn" class="btn btn-ghost" hidden>Hari ini</button>
+            </div>
+            <div class="segmented-control" role="tablist" aria-label="Mode grafik">
+              <button type="button" id="chartModeDailyBtn" class="segmented-btn is-active" role="tab" aria-selected="true">
+                Harian
+              </button>
+              <button type="button" id="chartModeAllBtn" class="segmented-btn" role="tab" aria-selected="false">
+                Semua Hari
+              </button>
+            </div>
           </div>
         </div>
 
@@ -201,8 +207,9 @@
           </div>
           <div class="history-actions">
             <div class="filter-wrap">
-              <input type="date" id="filterDateInput" aria-label="Filter berdasarkan tanggal" />
-              <button type="button" id="clearFilterBtn" class="btn btn-ghost" hidden>Semua</button>
+              <input type="date" id="filterDateInput" aria-label="Pilih tanggal riwayat" />
+              <button type="button" id="historyTodayBtn" class="btn btn-ghost" hidden>Hari ini</button>
+              <button type="button" id="clearFilterBtn" class="btn btn-ghost">Semua</button>
             </div>
             <button type="button" id="exportExcelBtn" class="btn btn-outline">Unduh Excel</button>
           </div>
@@ -267,6 +274,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.4.1" defer></script>
+  <script src="/app.js?v=1.4.2" defer></script>
 </body>
 </html>

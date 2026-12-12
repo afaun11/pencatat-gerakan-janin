@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.4.1';
+  const APP_VERSION = '1.4.2';
   const DAILY_TARGET = 10;
   const DATA_SYNC_INTERVAL_MS = 3_000;
 
@@ -11,8 +11,8 @@
     sheetsEnabled: false,
     activeTab: 'record', // 'record' | 'history'
     openDates: new Set(),
-    hasInitializedOpenDates: false,
-    filterDate: '',
+    dashboardDate: '', // tanggal khusus untuk Ringkasan + Grafik di tab Catat Gerakan
+    historyDate: '',   // tanggal khusus untuk tab Riwayat (default: hari ini; '' = semua)
     chartMode: 'daily', // 'daily' | 'all'
     loading: false,
     pendingMutations: 0,
@@ -54,7 +54,10 @@
   const decCountBtn = document.getElementById('decCountBtn');
   const incCountBtn = document.getElementById('incCountBtn');
 
+  const dashboardDateInput = document.getElementById('dashboardDateInput');
+  const dashboardTodayBtn = document.getElementById('dashboardTodayBtn');
   const filterDateInput = document.getElementById('filterDateInput');
+  const historyTodayBtn = document.getElementById('historyTodayBtn');
   const clearFilterBtn = document.getElementById('clearFilterBtn');
   const exportExcelBtn = document.getElementById('exportExcelBtn');
   const chartInsight = document.getElementById('chartInsight');
@@ -169,9 +172,10 @@
 
   function renderSummary() {
     const today = getTodayString();
-    const activeDate = state.filterDate || today;
+    const activeDate = state.dashboardDate || today;
     const isToday = activeDate === today;
 
+    dashboardTodayBtn.hidden = isToday;
     todayLabel.textContent = isToday
       ? `Hari ini • ${formatDateIndo(activeDate)}`
       : `Tanggal dipilih • ${formatDateIndo(activeDate)}`;
@@ -200,24 +204,35 @@
   }
 
   function renderHistory() {
-    const filtered = state.filterDate
-      ? state.items.filter((item) => item.date === state.filterDate)
-      : state.items;
+    const today = getTodayString();
+    const selectedDate = state.historyDate;
+    const isAllDates = !selectedDate;
+    const filtered = isAllDates
+      ? state.items
+      : state.items.filter((item) => item.date === selectedDate);
 
     historyTabCount.textContent = String(state.items.length);
 
     const totalMovements = filtered.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
-    historySummary.textContent =
-      filtered.length > 0
-        ? `${filtered.length} catatan (${totalMovements} total gerakan)`
-        : 'Belum ada catatan';
+    if (isAllDates) {
+      historySummary.textContent =
+        filtered.length > 0
+          ? `Semua tanggal • ${filtered.length} catatan (${totalMovements} total gerakan)`
+          : 'Belum ada catatan';
+    } else {
+      historySummary.textContent =
+        filtered.length > 0
+          ? `${formatDateIndo(selectedDate)} • ${filtered.length} catatan (${totalMovements} total gerakan)`
+          : `${formatDateIndo(selectedDate)} • Belum ada catatan`;
+    }
 
-    clearFilterBtn.hidden = !state.filterDate;
+    historyTodayBtn.hidden = selectedDate === today;
+    clearFilterBtn.hidden = isAllDates;
 
     if (filtered.length === 0) {
-      historyList.innerHTML = state.filterDate
-        ? `<div class="empty-state">Tidak ada catatan pergerakan pada tanggal ${escapeHtml(formatDateIndo(state.filterDate))}.</div>`
-        : `<div class="empty-state">Belum ada catatan pergerakan janin. Isi tanggal, jam, dan catatan di tab <strong>Catat Gerakan</strong>.</div>`;
+      historyList.innerHTML = isAllDates
+        ? `<div class="empty-state">Belum ada catatan pergerakan janin. Isi tanggal, jam, dan catatan di tab <strong>Catat Gerakan</strong>.</div>`
+        : `<div class="empty-state">Tidak ada catatan pergerakan pada tanggal ${escapeHtml(formatDateIndo(selectedDate))}. Pilih tanggal lain di atas untuk melihat riwayat hari lainnya.</div>`;
       return;
     }
 
@@ -230,21 +245,16 @@
       groups.get(item.date).push(item);
     }
 
-    // Secara default buka hari terbaru saja agar daftar tetap ringkas
-    const dates = Array.from(groups.keys());
-    if (!state.hasInitializedOpenDates && dates.length > 0) {
-      state.openDates.add(dates[0]);
-      state.hasInitializedOpenDates = true;
-    }
-    if (state.filterDate && groups.has(state.filterDate)) {
-      state.openDates.add(state.filterDate);
+    // Saat melihat 1 tanggal tertentu, langsung terbuka; saat mode Semua, hanya tanggal yang diklik yang terbuka
+    if (!isAllDates && groups.has(selectedDate)) {
+      state.openDates.add(selectedDate);
     }
 
     const html = [];
     for (const [dateStr, items] of groups.entries()) {
       const dayTotal = items.reduce((sum, it) => sum + (Number(it.count) || 1), 0);
       const isGood = dayTotal >= DAILY_TARGET;
-      const isOpen = state.openDates.has(dateStr);
+      const isOpen = !isAllDates || state.openDates.has(dateStr);
       const latestTime = items[0]?.time || '-';
       html.push(`
         <div class="date-group ${isOpen ? 'is-open' : ''}" data-date-group="${escapeHtml(dateStr)}">
@@ -296,7 +306,7 @@
 
   function renderHourlyChart() {
     const today = getTodayString();
-    const activeDate = state.filterDate || today;
+    const activeDate = state.dashboardDate || today;
     const isAllMode = state.chartMode === 'all';
 
     chartModeDailyBtn.classList.toggle('is-active', !isAllMode);
@@ -597,8 +607,8 @@
   }
 
   function exportExcel() {
-    const filtered = state.filterDate
-      ? state.items.filter((item) => item.date === state.filterDate)
+    const filtered = state.historyDate
+      ? state.items.filter((item) => item.date === state.historyDate)
       : state.items;
 
     if (filtered.length === 0) {
@@ -798,6 +808,7 @@
   }
 
   attachPickerClick(dateInput);
+  attachPickerClick(dashboardDateInput);
   attachPickerClick(filterDateInput);
 
   reloadAppBtn.addEventListener('click', () => {
@@ -813,15 +824,40 @@
     }
   });
 
+  // Tanggal khusus Ringkasan + Grafik (tidak memengaruhi tab Riwayat)
+  dashboardDateInput.addEventListener('change', () => {
+    state.dashboardDate = dashboardDateInput.value || getTodayString();
+    dashboardDateInput.value = state.dashboardDate;
+    state.chartMode = 'daily';
+    renderSummary();
+    renderHourlyChart();
+  });
+
+  dashboardTodayBtn.addEventListener('click', () => {
+    state.dashboardDate = getTodayString();
+    dashboardDateInput.value = state.dashboardDate;
+    state.chartMode = 'daily';
+    renderSummary();
+    renderHourlyChart();
+  });
+
+  // Tanggal khusus tab Riwayat (tidak memengaruhi Ringkasan + Grafik di depan)
   filterDateInput.addEventListener('change', () => {
-    state.filterDate = filterDateInput.value;
-    renderAll();
+    state.historyDate = filterDateInput.value || getTodayString();
+    filterDateInput.value = state.historyDate;
+    renderHistory();
+  });
+
+  historyTodayBtn.addEventListener('click', () => {
+    state.historyDate = getTodayString();
+    filterDateInput.value = state.historyDate;
+    renderHistory();
   });
 
   clearFilterBtn.addEventListener('click', () => {
-    state.filterDate = '';
+    state.historyDate = '';
     filterDateInput.value = '';
-    renderAll();
+    renderHistory();
   });
 
   chartModeDailyBtn.addEventListener('click', () => {
@@ -863,8 +899,13 @@
   });
 
   // Init default date & time
+  const todayInit = getTodayString();
+  state.dashboardDate = todayInit;
+  state.historyDate = todayInit;
   initTimeSelects();
-  dateInput.value = getTodayString();
+  dateInput.value = todayInit;
+  dashboardDateInput.value = todayInit;
+  filterDateInput.value = todayInit;
   setTimeSelects(getNowTimeString());
   setActiveTab('record');
   loadMovements();
