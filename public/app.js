@@ -1,7 +1,11 @@
 (() => {
-  const APP_VERSION = '1.4.3';
+  const APP_VERSION = '1.4.4';
   const DAILY_TARGET = 10;
-  const DATA_SYNC_INTERVAL_MS = 3_000;
+  const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
+  const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
+  const DEEP_IDLE_SYNC_MS = 300_000; // 5 menit setelah 15 menit tidak ada aktivitas
+  const IDLE_THRESHOLD_MS = 2 * 60_000;
+  const DEEP_IDLE_THRESHOLD_MS = 15 * 60_000;
 
   const state = {
     babyName: '',
@@ -935,18 +939,64 @@
   loadMovements();
   checkSystemUpdate();
 
-  // Sinkronisasi otomatis antar perangkat (tanpa perlu database/WebSocket)
-  setInterval(() => loadMovements({ silent: true }), DATA_SYNC_INTERVAL_MS);
-  setInterval(checkSystemUpdate, 30_000);
+  // Smart Adaptive Sync: cepat saat aktif (5 dtk), hemat saat laptop diam (1 mnt -> 5 mnt)
+  let lastUserActivityAt = Date.now();
+  let lastSyncAt = Date.now();
+  let syncTimerId = null;
+
+  function getCurrentSyncDelay() {
+    const idleFor = Date.now() - lastUserActivityAt;
+    if (idleFor >= DEEP_IDLE_THRESHOLD_MS) return DEEP_IDLE_SYNC_MS;
+    if (idleFor >= IDLE_THRESHOLD_MS) return IDLE_SYNC_MS;
+    return ACTIVE_SYNC_MS;
+  }
+
+  function scheduleNextSync() {
+    clearTimeout(syncTimerId);
+    if (document.visibilityState === 'hidden') return;
+    syncTimerId = setTimeout(async () => {
+      if (document.visibilityState === 'visible') {
+        lastSyncAt = Date.now();
+        await loadMovements({ silent: true });
+      }
+      scheduleNextSync();
+    }, getCurrentSyncDelay());
+  }
+
+  function onUserActivity() {
+    const now = Date.now();
+    const wasIdle = now - lastUserActivityAt >= IDLE_THRESHOLD_MS;
+    lastUserActivityAt = now;
+    // Jika baru bangun dari kondisi diam, langsung cek data terbaru dan kembali ke mode cepat
+    if (wasIdle && now - lastSyncAt >= ACTIVE_SYNC_MS) {
+      lastSyncAt = now;
+      loadMovements({ silent: true });
+      scheduleNextSync();
+    }
+  }
 
   function onDeviceWake() {
+    lastUserActivityAt = Date.now();
     checkSystemUpdate();
-    loadMovements({ silent: true });
+    if (Date.now() - lastSyncAt >= ACTIVE_SYNC_MS) {
+      lastSyncAt = Date.now();
+      loadMovements({ silent: true });
+    }
+    scheduleNextSync();
   }
+
+  scheduleNextSync();
+  setInterval(checkSystemUpdate, 60_000);
+
+  ['pointerdown', 'keydown', 'touchstart', 'mousemove'].forEach((evt) => {
+    window.addEventListener(evt, onUserActivity, { passive: true });
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       onDeviceWake();
+    } else {
+      clearTimeout(syncTimerId);
     }
   });
   window.addEventListener('focus', onDeviceWake);
