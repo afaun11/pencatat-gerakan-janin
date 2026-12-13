@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.2';
+  const APP_VERSION = '1.5.3';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -66,6 +66,10 @@
   const historyTodayBtn = document.getElementById('historyTodayBtn');
   const clearFilterBtn = document.getElementById('clearFilterBtn');
   const exportExcelBtn = document.getElementById('exportExcelBtn');
+  const chartCard = document.getElementById('chartCard');
+  const toggleChartBtn = document.getElementById('toggleChartBtn');
+  const toggleChartLabel = document.getElementById('toggleChartLabel');
+  const chartBody = document.getElementById('chartBody');
   const chartInsight = document.getElementById('chartInsight');
   const allDaysHighlights = document.getElementById('allDaysHighlights');
   const peakHourHighlight = document.getElementById('peakHourHighlight');
@@ -1186,6 +1190,22 @@
     renderHistory();
   });
 
+  function setChartCollapsed(collapsed) {
+    chartBody.hidden = collapsed;
+    chartCard.classList.toggle('is-collapsed', collapsed);
+    toggleChartBtn.setAttribute('aria-expanded', String(!collapsed));
+    toggleChartLabel.textContent = collapsed ? 'Tampilkan' : 'Tutup';
+    try {
+      localStorage.setItem('chart_collapsed', collapsed ? '1' : '0');
+    } catch {
+      // Abaikan jika storage tidak tersedia
+    }
+  }
+
+  toggleChartBtn.addEventListener('click', () => {
+    setChartCollapsed(!chartBody.hidden);
+  });
+
   chartModeDailyBtn.addEventListener('click', () => {
     state.chartMode = 'daily';
     renderHourlyChart();
@@ -1248,6 +1268,13 @@
   filterDateInput.value = todayInit;
   setTimeSelects(getNowTimeString());
   setActiveTab('record');
+  let savedChartCollapsed = false;
+  try {
+    savedChartCollapsed = localStorage.getItem('chart_collapsed') === '1';
+  } catch {
+    savedChartCollapsed = false;
+  }
+  setChartCollapsed(savedChartCollapsed);
   loadMovements();
   checkSystemUpdate();
 

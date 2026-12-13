@@ -341,17 +341,77 @@ h1 {
 }
 
 /* Hourly Chart Card */
-.chart-header {
+.chart-toggle-btn {
+  width: 100%;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.chart-header .card-title {
+.chart-toggle-text {
+  min-width: 0;
+}
+
+.chart-toggle-text .card-title {
   margin-bottom: 2px;
+}
+
+.chart-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chart-toggle-btn:hover .chart-toggle-pill {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.chart-toggle-chevron {
+  transition: transform 0.2s ease;
+}
+
+.chart-card:not(.is-collapsed) .chart-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.chart-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.chart-body[hidden] {
+  display: none;
+}
+
+.chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.chart-toolbar .chart-view-tabs {
+  margin-bottom: 0;
 }
 
 .chart-controls {
