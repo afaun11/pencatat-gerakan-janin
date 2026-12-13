@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.1';
+  const APP_VERSION = '1.5.2';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -327,31 +327,57 @@
     }).format(dt);
   }
 
-  function shortenLabel(text, maxLen = 11) {
+  function wrapLabelTwoLines(text, maxLineLen = 11) {
     const str = String(text || '').trim();
-    if (str.length <= maxLen) return str;
-    return str.slice(0, maxLen - 1) + '…';
+    if (!str) return [''];
+    if (str.length <= maxLineLen) return [str];
+
+    const words = str.split(/\s+/);
+    if (words.length === 1) {
+      return [str.slice(0, maxLineLen - 1) + '…'];
+    }
+
+    let line1 = '';
+    let idx = 0;
+    while (idx < words.length) {
+      const next = line1 ? `${line1} ${words[idx]}` : words[idx];
+      if (next.length <= maxLineLen || !line1) {
+        line1 = next;
+        idx++;
+      } else {
+        break;
+      }
+    }
+    let line2 = words.slice(idx).join(' ');
+    if (line1.length > maxLineLen) {
+      line1 = line1.slice(0, maxLineLen - 1) + '…';
+    }
+    if (line2.length > maxLineLen) {
+      line2 = line2.slice(0, maxLineLen - 1) + '…';
+    }
+    return line2 ? [line1, line2] : [line1];
   }
 
-  function renderComboBarLineChart(container, points, emptyText, minWidthPx = 560) {
+  function renderComboBarLineChart(container, points, emptyText, options = {}) {
     if (!points.length || points.every((p) => p.value === 0)) {
       container.innerHTML = `<div class="chart-empty-inline">${escapeHtml(emptyText)}</div>`;
       return;
     }
 
+    const { minWidthPx = 560, perItemWidth = 76, multilineLabels = false } = options;
     const n = points.length;
-    const svgWidth = Math.max(minWidthPx, n * (n > 14 ? 28 : 76));
-    const svgHeight = 186;
-    const padTop = 26;
-    const padBottom = 34;
-    const padLeft = 14;
-    const padRight = 14;
+    const svgWidth = Math.max(minWidthPx, n * perItemWidth);
+    const padTop = 28;
+    const padBottom = multilineLabels ? 48 : 34;
+    const plotH = 126;
+    const svgHeight = padTop + plotH + padBottom;
+    const padLeft = 18;
+    const padRight = 18;
     const plotW = svgWidth - padLeft - padRight;
-    const plotH = svgHeight - padTop - padBottom;
     const maxVal = Math.max(...points.map((p) => p.value), 1);
 
     const stepX = plotW / n;
-    const barW = Math.min(34, Math.max(12, stepX * 0.52));
+    const barW = Math.min(34, Math.max(12, stepX * 0.46));
 
     const coords = points.map((p, i) => {
       const cx = padLeft + stepX * i + stepX / 2;
@@ -360,7 +386,7 @@
       return { ...p, cx, y, barH };
     });
 
-    // Garis panduan horizontal (3 level)
+    // 1. Garis panduan horizontal (3 level)
     const gridYs = [padTop, padTop + plotH / 2, padTop + plotH];
     const gridSvg = gridYs
       .map(
@@ -369,23 +395,12 @@
       )
       .join('');
 
-    // Area & garis tren (menghubungkan titik bar)
-    const linePoints = coords.map((c) => `${c.cx.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-    const areaPath =
-      `M ${coords[0].cx.toFixed(1)} ${(padTop + plotH).toFixed(1)} ` +
-      coords.map((c) => `L ${c.cx.toFixed(1)} ${c.y.toFixed(1)}`).join(' ') +
-      ` L ${coords[coords.length - 1].cx.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
-
-    // Batang vertikal + angka + label sumbu X
-    const barsSvg = coords
+    // 2. Background track + batang vertikal (di bawah garis tren)
+    const barsLayerSvg = coords
       .map((c) => {
         const isPeak = c.value === maxVal && maxVal > 0;
         const fillGrad = isPeak ? 'url(#barPeakGrad)' : 'url(#barNormalGrad)';
-        const valColor = isPeak ? '#358a69' : '#d96b6b';
-        const labelColor = isPeak ? '#358a69' : '#786761';
-        const labelWeight = isPeak ? '700' : '600';
         const rx = Math.min(6, barW / 2);
-        const dotY = c.value > 0 ? c.y : padTop + plotH;
 
         return `
           <g class="combo-bar-group" data-chart-tip="${escapeHtml(c.tooltip)}">
@@ -411,27 +426,56 @@
                   />`
                 : ''
             }
-            ${
-              c.value > 0
-                ? `<text x="${c.cx.toFixed(1)}" y="${Math.max(13, c.y - 8).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${valColor}">${c.value}</text>`
-                : ''
-            }
+          </g>
+        `;
+      })
+      .join('');
+
+    // 3. Garis tren di atas batang agar tidak pernah tertutup bar
+    const linePoints = coords.map((c) => `${c.cx.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+
+    // 4. Titik data, angka nilai, dan label sumbu X di lapisan paling atas
+    const overlaysSvg = coords
+      .map((c) => {
+        const isPeak = c.value === maxVal && maxVal > 0;
+        const valColor = isPeak ? '#358a69' : '#d96b6b';
+        const labelColor = isPeak ? '#358a69' : '#786761';
+        const labelWeight = isPeak ? '700' : '600';
+        const dotY = c.value > 0 ? c.y : padTop + plotH;
+
+        const lines = multilineLabels ? wrapLabelTwoLines(c.shortLabel, 11) : [c.shortLabel];
+        const baseLabelY = padTop + plotH + 18;
+        const labelSvg = lines
+          .map(
+            (ln, li) =>
+              `<tspan x="${c.cx.toFixed(1)}" dy="${li === 0 ? 0 : 13}">${escapeHtml(ln)}</tspan>`
+          )
+          .join('');
+
+        return `
+          <g class="combo-bar-group" data-chart-tip="${escapeHtml(c.tooltip)}">
+            <title>${escapeHtml(c.tooltip)}</title>
             <circle
               cx="${c.cx.toFixed(1)}"
               cy="${dotY.toFixed(1)}"
-              r="${c.value > 0 ? 3.4 : 2}"
+              r="${c.value > 0 ? 3.8 : 2.2}"
               fill="${isPeak ? '#358a69' : '#b84a4a'}"
               stroke="#ffffff"
-              stroke-width="1.5"
+              stroke-width="1.8"
             />
+            ${
+              c.value > 0
+                ? `<text x="${c.cx.toFixed(1)}" y="${Math.max(14, c.y - 9).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${valColor}">${c.value}</text>`
+                : ''
+            }
             <text
               x="${c.cx.toFixed(1)}"
-              y="${(svgHeight - 10).toFixed(1)}"
+              y="${baseLabelY.toFixed(1)}"
               text-anchor="middle"
               font-size="${n > 14 ? 10 : 11}"
               font-weight="${labelWeight}"
               fill="${labelColor}"
-            >${escapeHtml(c.shortLabel)}</text>
+            >${labelSvg}</text>
           </g>
         `;
       })
@@ -448,22 +492,19 @@
             <stop offset="0%" stop-color="#55b28c" />
             <stop offset="100%" stop-color="#358a69" />
           </linearGradient>
-          <linearGradient id="lineAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#d96b6b" stop-opacity="0.16" />
-            <stop offset="100%" stop-color="#d96b6b" stop-opacity="0.01" />
-          </linearGradient>
         </defs>
         ${gridSvg}
-        <path d="${areaPath}" fill="url(#lineAreaGrad)" />
+        ${barsLayerSvg}
         <polyline
           points="${linePoints}"
           fill="none"
           stroke="#b84a4a"
-          stroke-width="2"
+          stroke-width="2.2"
           stroke-linecap="round"
           stroke-linejoin="round"
+          style="pointer-events: none"
         />
-        ${barsSvg}
+        ${overlaysSvg}
       </svg>
     `;
   }
@@ -574,7 +615,7 @@
         isAllMode
           ? 'Belum ada data pergerakan per jam'
           : `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`,
-        580
+        { minWidthPx: 580, perItemWidth: 28, multilineLabels: false }
       );
       return;
     }
@@ -590,7 +631,7 @@
         comboChart,
         points,
         'Belum ada data pergerakan harian',
-        420
+        { minWidthPx: 420, perItemWidth: 68, multilineLabels: false }
       );
       return;
     }
@@ -612,7 +653,7 @@
     const notePoints = topNotes.map(([label, count]) => {
       const pct = totalMovements > 0 ? Math.round((count / totalMovements) * 100) : 0;
       return {
-        shortLabel: shortenLabel(label, 12),
+        shortLabel: label,
         value: count,
         tooltip: `${label} • ${count} gerakan (${pct}%)`,
       };
@@ -624,7 +665,7 @@
       isAllMode
         ? 'Belum ada catatan kondisi yang tersimpan'
         : 'Belum ada catatan kondisi pada tanggal ini',
-      460
+      { minWidthPx: 520, perItemWidth: 96, multilineLabels: true }
     );
   }
 
