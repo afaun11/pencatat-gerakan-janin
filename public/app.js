@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.4';
+  const APP_VERSION = '1.5.5';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -1282,11 +1282,6 @@
     chartCard.classList.toggle('is-collapsed', collapsed);
     toggleChartBtn.setAttribute('aria-expanded', String(!collapsed));
     toggleChartLabel.textContent = collapsed ? 'Tampilkan' : 'Tutup';
-    try {
-      localStorage.setItem('chart_collapsed', collapsed ? '1' : '0');
-    } catch {
-      // Abaikan jika storage tidak tersedia
-    }
   }
 
   toggleChartBtn.addEventListener('click', () => {
@@ -1375,13 +1370,7 @@
   filterDateInput.value = todayInit;
   setTimeSelects(getNowTimeString());
   setActiveTab('record');
-  let savedChartCollapsed = false;
-  try {
-    savedChartCollapsed = localStorage.getItem('chart_collapsed') === '1';
-  } catch {
-    savedChartCollapsed = false;
-  }
-  setChartCollapsed(savedChartCollapsed);
+  setChartCollapsed(true);
   loadMovements();
   checkSystemUpdate();
 

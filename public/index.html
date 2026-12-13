@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.5.4" />
+  <link rel="stylesheet" href="/styles.css?v=1.5.5" />
 </head>
 <body>
   <div class="app-shell">
@@ -90,15 +90,15 @@
       </section>
 
       <!-- Grafik Pergerakan -->
-      <section class="card chart-card" id="chartCard" aria-labelledby="chartTitle">
+      <section class="card chart-card is-collapsed" id="chartCard" aria-labelledby="chartTitle">
         <div class="chart-top-bar">
-          <button type="button" id="toggleChartBtn" class="chart-toggle-btn" aria-expanded="true" aria-controls="chartBody">
+          <button type="button" id="toggleChartBtn" class="chart-toggle-btn" aria-expanded="false" aria-controls="chartBody">
             <div class="chart-toggle-text">
               <h2 id="chartTitle" class="card-title">Grafik Pergerakan</h2>
               <p class="muted" id="chartInsight">Memuat grafik...</p>
             </div>
             <span class="chart-toggle-pill">
-              <span id="toggleChartLabel">Tutup</span>
+              <span id="toggleChartLabel">Tampilkan</span>
               <svg class="chart-toggle-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
@@ -106,7 +106,7 @@
           </button>
         </div>
 
-        <div id="chartBody" class="chart-body">
+        <div id="chartBody" class="chart-body" hidden>
           <div class="chart-toolbar">
             <div class="chart-view-tabs" role="tablist" aria-label="Jenis grafik">
               <button type="button" id="chartViewHourBtn" class="chart-view-pill is-active" role="tab" aria-selected="true">
@@ -345,6 +345,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.5.4" defer></script>
+  <script src="/app.js?v=1.5.5" defer></script>
 </body>
 </html>
