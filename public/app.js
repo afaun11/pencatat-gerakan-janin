@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -18,6 +18,7 @@
     dashboardDate: '', // tanggal khusus untuk Ringkasan + Grafik di tab Catat Gerakan
     historyDate: '',   // tanggal khusus untuk tab Riwayat (default: hari ini; '' = semua)
     chartMode: 'daily', // 'daily' | 'all'
+    chartView: 'hour',  // 'hour' | 'day' | 'note'
     loading: false,
     pendingMutations: 0,
     syncing: false,
@@ -69,12 +70,10 @@
   const allDaysHighlights = document.getElementById('allDaysHighlights');
   const peakHourHighlight = document.getElementById('peakHourHighlight');
   const peakDayHighlight = document.getElementById('peakDayHighlight');
-  const hourlyChart = document.getElementById('hourlyChart');
-  const dailyBreakdownSection = document.getElementById('dailyBreakdownSection');
-  const dailyBreakdownMeta = document.getElementById('dailyBreakdownMeta');
-  const dailyChart = document.getElementById('dailyChart');
-  const noteBreakdownMeta = document.getElementById('noteBreakdownMeta');
-  const noteChart = document.getElementById('noteChart');
+  const comboChart = document.getElementById('comboChart');
+  const chartViewHourBtn = document.getElementById('chartViewHourBtn');
+  const chartViewDayBtn = document.getElementById('chartViewDayBtn');
+  const chartViewNoteBtn = document.getElementById('chartViewNoteBtn');
   const chartModeDailyBtn = document.getElementById('chartModeDailyBtn');
   const chartModeAllBtn = document.getElementById('chartModeAllBtn');
   const historySummary = document.getElementById('historySummary');
@@ -328,33 +327,145 @@
     }).format(dt);
   }
 
-  function renderHorizontalBars(container, entries, totalSum, emptyText) {
-    if (!entries.length) {
+  function shortenLabel(text, maxLen = 11) {
+    const str = String(text || '').trim();
+    if (str.length <= maxLen) return str;
+    return str.slice(0, maxLen - 1) + '…';
+  }
+
+  function renderComboBarLineChart(container, points, emptyText, minWidthPx = 560) {
+    if (!points.length || points.every((p) => p.value === 0)) {
       container.innerHTML = `<div class="chart-empty-inline">${escapeHtml(emptyText)}</div>`;
       return;
     }
-    const maxVal = Math.max(...entries.map((e) => e.count), 1);
-    container.innerHTML = entries
-      .map((entry) => {
-        const isPeak = entry.count === maxVal && maxVal > 0;
-        const barPct = Math.max(8, Math.round((entry.count / maxVal) * 100));
-        const sharePct = totalSum > 0 ? Math.round((entry.count / totalSum) * 100) : 0;
-        const valText = entry.showPercent
-          ? `${entry.count} gerakan (${sharePct}%)`
-          : `${entry.count} gerakan`;
+
+    const n = points.length;
+    const svgWidth = Math.max(minWidthPx, n * (n > 14 ? 28 : 76));
+    const svgHeight = 186;
+    const padTop = 26;
+    const padBottom = 34;
+    const padLeft = 14;
+    const padRight = 14;
+    const plotW = svgWidth - padLeft - padRight;
+    const plotH = svgHeight - padTop - padBottom;
+    const maxVal = Math.max(...points.map((p) => p.value), 1);
+
+    const stepX = plotW / n;
+    const barW = Math.min(34, Math.max(12, stepX * 0.52));
+
+    const coords = points.map((p, i) => {
+      const cx = padLeft + stepX * i + stepX / 2;
+      const barH = p.value > 0 ? Math.max(8, (p.value / maxVal) * plotH) : 0;
+      const y = padTop + plotH - barH;
+      return { ...p, cx, y, barH };
+    });
+
+    // Garis panduan horizontal (3 level)
+    const gridYs = [padTop, padTop + plotH / 2, padTop + plotH];
+    const gridSvg = gridYs
+      .map(
+        (gy) =>
+          `<line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgWidth - padRight}" y2="${gy.toFixed(1)}" stroke="#f0e2dc" stroke-width="1" stroke-dasharray="3 3" />`
+      )
+      .join('');
+
+    // Area & garis tren (menghubungkan titik bar)
+    const linePoints = coords.map((c) => `${c.cx.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+    const areaPath =
+      `M ${coords[0].cx.toFixed(1)} ${(padTop + plotH).toFixed(1)} ` +
+      coords.map((c) => `L ${c.cx.toFixed(1)} ${c.y.toFixed(1)}`).join(' ') +
+      ` L ${coords[coords.length - 1].cx.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+    // Batang vertikal + angka + label sumbu X
+    const barsSvg = coords
+      .map((c) => {
+        const isPeak = c.value === maxVal && maxVal > 0;
+        const fillGrad = isPeak ? 'url(#barPeakGrad)' : 'url(#barNormalGrad)';
+        const valColor = isPeak ? '#358a69' : '#d96b6b';
+        const labelColor = isPeak ? '#358a69' : '#786761';
+        const labelWeight = isPeak ? '700' : '600';
+        const rx = Math.min(6, barW / 2);
+        const dotY = c.value > 0 ? c.y : padTop + plotH;
+
         return `
-          <div class="hbar-row">
-            <div class="hbar-top">
-              <span class="hbar-label" title="${escapeHtml(entry.label)}">${escapeHtml(entry.label)}</span>
-              <span class="hbar-val ${isPeak ? 'is-peak' : ''}">${escapeHtml(valText)}</span>
-            </div>
-            <div class="hbar-track">
-              <div class="hbar-fill ${isPeak ? 'is-peak' : ''}" style="width: ${barPct}%"></div>
-            </div>
-          </div>
+          <g class="combo-bar-group" data-chart-tip="${escapeHtml(c.tooltip)}">
+            <title>${escapeHtml(c.tooltip)}</title>
+            <rect
+              x="${(c.cx - barW / 2).toFixed(1)}"
+              y="${padTop}"
+              width="${barW.toFixed(1)}"
+              height="${plotH}"
+              rx="${rx.toFixed(1)}"
+              fill="#fff4f0"
+            />
+            ${
+              c.barH > 0
+                ? `<rect
+                    class="combo-bar-rect"
+                    x="${(c.cx - barW / 2).toFixed(1)}"
+                    y="${c.y.toFixed(1)}"
+                    width="${barW.toFixed(1)}"
+                    height="${c.barH.toFixed(1)}"
+                    rx="${rx.toFixed(1)}"
+                    fill="${fillGrad}"
+                  />`
+                : ''
+            }
+            ${
+              c.value > 0
+                ? `<text x="${c.cx.toFixed(1)}" y="${Math.max(13, c.y - 8).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${valColor}">${c.value}</text>`
+                : ''
+            }
+            <circle
+              cx="${c.cx.toFixed(1)}"
+              cy="${dotY.toFixed(1)}"
+              r="${c.value > 0 ? 3.4 : 2}"
+              fill="${isPeak ? '#358a69' : '#b84a4a'}"
+              stroke="#ffffff"
+              stroke-width="1.5"
+            />
+            <text
+              x="${c.cx.toFixed(1)}"
+              y="${(svgHeight - 10).toFixed(1)}"
+              text-anchor="middle"
+              font-size="${n > 14 ? 10 : 11}"
+              font-weight="${labelWeight}"
+              fill="${labelColor}"
+            >${escapeHtml(c.shortLabel)}</text>
+          </g>
         `;
       })
       .join('');
+
+    container.innerHTML = `
+      <svg class="combo-svg" viewBox="0 0 ${svgWidth} ${svgHeight}" style="min-width: ${Math.min(svgWidth, minWidthPx)}px">
+        <defs>
+          <linearGradient id="barNormalGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f39a8e" />
+            <stop offset="100%" stop-color="#d96b6b" />
+          </linearGradient>
+          <linearGradient id="barPeakGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#55b28c" />
+            <stop offset="100%" stop-color="#358a69" />
+          </linearGradient>
+          <linearGradient id="lineAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d96b6b" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="#d96b6b" stop-opacity="0.01" />
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        <path d="${areaPath}" fill="url(#lineAreaGrad)" />
+        <polyline
+          points="${linePoints}"
+          fill="none"
+          stroke="#b84a4a"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        ${barsSvg}
+      </svg>
+    `;
   }
 
   function renderHourlyChart() {
@@ -362,11 +473,24 @@
     const activeDate = state.dashboardDate || today;
     const isAllMode = state.chartMode === 'all';
 
+    // Jika pindah ke Harian saat sedang di tab Per Hari, kembalikan ke Per Jam
+    if (!isAllMode && state.chartView === 'day') {
+      state.chartView = 'hour';
+    }
+
     chartModeDailyBtn.classList.toggle('is-active', !isAllMode);
     chartModeDailyBtn.setAttribute('aria-selected', String(!isAllMode));
     chartModeAllBtn.classList.toggle('is-active', isAllMode);
     chartModeAllBtn.setAttribute('aria-selected', String(isAllMode));
     dashboardDateWrap.hidden = isAllMode;
+    chartViewDayBtn.hidden = !isAllMode;
+
+    chartViewHourBtn.classList.toggle('is-active', state.chartView === 'hour');
+    chartViewHourBtn.setAttribute('aria-selected', String(state.chartView === 'hour'));
+    chartViewDayBtn.classList.toggle('is-active', state.chartView === 'day');
+    chartViewDayBtn.setAttribute('aria-selected', String(state.chartView === 'day'));
+    chartViewNoteBtn.classList.toggle('is-active', state.chartView === 'note');
+    chartViewNoteBtn.setAttribute('aria-selected', String(state.chartView === 'note'));
 
     const sourceItems = isAllMode
       ? state.items
@@ -381,119 +505,126 @@
       }
     }
 
-    const maxVal = Math.max(...hourlyTotals, 0);
+    const maxHourVal = Math.max(...hourlyTotals, 0);
     const totalMovements = sourceItems.reduce((sum, it) => sum + (Number(it.count) || 1), 0);
 
-    // Hitung puncak jam aktif
     let peakHourLabel = '-';
-    if (maxVal > 0) {
+    if (maxHourVal > 0) {
       const peakHours = [];
       for (let h = 0; h < 24; h++) {
-        if (hourlyTotals[h] === maxVal) {
+        if (hourlyTotals[h] === maxHourVal) {
           peakHours.push(`${pad(h)}:00`);
         }
       }
-      peakHourLabel = `${peakHours.join(', ')} (${maxVal} gerakan)`;
+      peakHourLabel = `${peakHours.join(', ')} (${maxHourVal} gerakan)`;
     }
 
-    // Hitung ringkasan per hari (untuk mode Semua Hari)
+    // Ringkasan per hari (untuk Semua Hari)
     const dailyMap = new Map();
     for (const item of state.items) {
       if (!item.date) continue;
       dailyMap.set(item.date, (dailyMap.get(item.date) || 0) + (Number(item.count) || 1));
     }
-    const dailyEntries = Array.from(dailyMap.entries())
-      .sort((a, b) => b[0].localeCompare(a[0]))
+    const dailyEntriesAsc = Array.from(dailyMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([dateStr, count]) => ({
         dateStr,
         label: formatDateShortIndo(dateStr),
         count,
-        showPercent: false,
       }));
 
     if (isAllMode) {
-      allDaysHighlights.hidden = dailyEntries.length === 0;
-      dailyBreakdownSection.hidden = false;
-
-      if (maxVal === 0) {
+      allDaysHighlights.hidden = dailyEntriesAsc.length === 0;
+      if (totalMovements === 0) {
         chartInsight.textContent = 'Belum ada data pergerakan untuk ditampilkan';
         peakHourHighlight.textContent = '-';
         peakDayHighlight.textContent = '-';
       } else {
-        const topDay = dailyEntries.reduce(
+        const topDay = dailyEntriesAsc.reduce(
           (best, cur) => (cur.count > best.count ? cur : best),
-          dailyEntries[0]
+          dailyEntriesAsc[0]
         );
-        chartInsight.textContent = `Total ${totalMovements} gerakan dari ${dailyEntries.length} hari tercatat`;
+        chartInsight.textContent = `Total ${totalMovements} gerakan dari ${dailyEntriesAsc.length} hari tercatat`;
         peakHourHighlight.textContent = peakHourLabel;
         peakDayHighlight.textContent = topDay
           ? `${topDay.label} (${topDay.count} gerakan)`
           : '-';
       }
-
-      const shownDays = dailyEntries.slice(0, 10);
-      dailyBreakdownMeta.textContent =
-        dailyEntries.length > 10
-          ? `10 hari terakhir dari ${dailyEntries.length} hari`
-          : `${dailyEntries.length} hari tercatat`;
-      renderHorizontalBars(
-        dailyChart,
-        shownDays,
-        totalMovements,
-        'Belum ada catatan harian'
-      );
     } else {
       allDaysHighlights.hidden = true;
-      dailyBreakdownSection.hidden = true;
-      if (maxVal === 0) {
-        chartInsight.textContent = `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`;
-      } else {
-        chartInsight.textContent = `${formatDateIndo(activeDate)} • Paling aktif: ${peakHourLabel}`;
-      }
+      chartInsight.textContent =
+        maxHourVal === 0
+          ? `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`
+          : `${formatDateIndo(activeDate)} • Paling aktif: ${peakHourLabel}`;
     }
 
-    const cols = [];
-    for (let h = 0; h < 24; h++) {
-      const val = hourlyTotals[h];
-      const isPeak = maxVal > 0 && val === maxVal;
-      const heightPct = maxVal > 0 && val > 0 ? Math.max(12, Math.round((val / maxVal) * 100)) : 0;
-      const hourLabel = pad(h);
-      const tooltip = `Pukul ${hourLabel}:00–${hourLabel}:59 • ${val} gerakan`;
-
-      cols.push(`
-        <button type="button" class="chart-col ${isPeak ? 'is-peak' : ''}" data-hour="${hourLabel}" data-count="${val}" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">
-          <span class="chart-val ${isPeak ? 'is-peak' : ''}">${val > 0 ? val : ''}</span>
-          <span class="chart-bar-track">
-            <span class="chart-bar-fill ${isPeak ? 'is-peak' : ''}" style="height: ${heightPct}%"></span>
-          </span>
-          <span class="chart-hour">${hourLabel}</span>
-        </button>
-      `);
+    // Render 1 grafik ringkas (Bar + Line) sesuai sub-tab aktif
+    if (state.chartView === 'hour') {
+      const points = hourlyTotals.map((val, h) => {
+        const hh = pad(h);
+        return {
+          shortLabel: hh,
+          value: val,
+          tooltip: `Pukul ${hh}:00–${hh}:59 • ${val} gerakan`,
+        };
+      });
+      renderComboBarLineChart(
+        comboChart,
+        points,
+        isAllMode
+          ? 'Belum ada data pergerakan per jam'
+          : `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`,
+        580
+      );
+      return;
     }
-    hourlyChart.innerHTML = cols.join('');
 
-    // Grafik berdasarkan Catatan / Kondisi
+    if (state.chartView === 'day') {
+      const recentDays = dailyEntriesAsc.slice(-14);
+      const points = recentDays.map((d) => ({
+        shortLabel: d.label.replace(/^[A-Za-z]+,\s*/, ''),
+        value: d.count,
+        tooltip: `${d.label} • ${d.count} gerakan`,
+      }));
+      renderComboBarLineChart(
+        comboChart,
+        points,
+        'Belum ada data pergerakan harian',
+        420
+      );
+      return;
+    }
+
+    // state.chartView === 'note' (Per Kondisi: maks 6 teratas + Lainnya agar selalu ringkas)
     const noteMap = new Map();
     for (const item of sourceItems) {
       const rawNote = typeof item.note === 'string' ? item.note.trim() : '';
       const label = rawNote || 'Tanpa catatan';
       noteMap.set(label, (noteMap.get(label) || 0) + (Number(item.count) || 1));
     }
-    const noteEntries = Array.from(noteMap.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([label, count]) => ({ label, count, showPercent: true }));
+    const sortedNotes = Array.from(noteMap.entries()).sort((a, b) => b[1] - a[1]);
+    const topNotes = sortedNotes.slice(0, 6);
+    const otherTotal = sortedNotes.slice(6).reduce((sum, [, c]) => sum + c, 0);
+    if (otherTotal > 0) {
+      topNotes.push(['Lainnya', otherTotal]);
+    }
 
-    noteBreakdownMeta.textContent =
-      noteEntries.length > 0
-        ? `${totalMovements} gerakan • ${noteEntries.length} kondisi`
-        : '';
-    renderHorizontalBars(
-      noteChart,
-      noteEntries,
-      totalMovements,
+    const notePoints = topNotes.map(([label, count]) => {
+      const pct = totalMovements > 0 ? Math.round((count / totalMovements) * 100) : 0;
+      return {
+        shortLabel: shortenLabel(label, 12),
+        value: count,
+        tooltip: `${label} • ${count} gerakan (${pct}%)`,
+      };
+    });
+
+    renderComboBarLineChart(
+      comboChart,
+      notePoints,
       isAllMode
         ? 'Belum ada catatan kondisi yang tersimpan'
-        : 'Belum ada catatan kondisi pada tanggal ini'
+        : 'Belum ada catatan kondisi pada tanggal ini',
+      460
     );
   }
 
@@ -1024,12 +1155,26 @@
     renderHourlyChart();
   });
 
-  hourlyChart.addEventListener('click', (e) => {
-    const col = e.target.closest('.chart-col');
-    if (!col) return;
-    const h = col.getAttribute('data-hour');
-    const c = col.getAttribute('data-count');
-    showToast(`Pukul ${h}:00–${h}:59: ${c} gerakan`);
+  chartViewHourBtn.addEventListener('click', () => {
+    state.chartView = 'hour';
+    renderHourlyChart();
+  });
+
+  chartViewDayBtn.addEventListener('click', () => {
+    state.chartView = 'day';
+    renderHourlyChart();
+  });
+
+  chartViewNoteBtn.addEventListener('click', () => {
+    state.chartView = 'note';
+    renderHourlyChart();
+  });
+
+  comboChart.addEventListener('click', (e) => {
+    const group = e.target.closest('.combo-bar-group');
+    if (!group) return;
+    const tip = group.getAttribute('data-chart-tip');
+    if (tip) showToast(tip);
   });
 
   exportExcelBtn.addEventListener('click', exportExcel);
