@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.3';
+  const APP_VERSION = '1.5.4';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -17,7 +17,8 @@
     openDates: new Set(),
     dashboardDate: '', // tanggal khusus untuk Ringkasan + Grafik di tab Catat Gerakan
     historyDate: '',   // tanggal khusus untuk tab Riwayat (default: hari ini; '' = semua)
-    chartMode: 'daily', // 'daily' | 'all'
+    chartMode: 'daily', // 'daily' | 'weekly' | 'all'
+    weekOffset: 0,      // 0 = minggu ini, -1 = minggu lalu, dst.
     chartView: 'hour',  // 'hour' | 'day' | 'note'
     loading: false,
     pendingMutations: 0,
@@ -62,6 +63,11 @@
   const dashboardDateWrap = document.getElementById('dashboardDateWrap');
   const dashboardDateInput = document.getElementById('dashboardDateInput');
   const dashboardTodayBtn = document.getElementById('dashboardTodayBtn');
+  const weekNavWrap = document.getElementById('weekNavWrap');
+  const prevWeekBtn = document.getElementById('prevWeekBtn');
+  const nextWeekBtn = document.getElementById('nextWeekBtn');
+  const weekRangeLabel = document.getElementById('weekRangeLabel');
+  const thisWeekBtn = document.getElementById('thisWeekBtn');
   const filterDateInput = document.getElementById('filterDateInput');
   const historyTodayBtn = document.getElementById('historyTodayBtn');
   const clearFilterBtn = document.getElementById('clearFilterBtn');
@@ -79,6 +85,7 @@
   const chartViewDayBtn = document.getElementById('chartViewDayBtn');
   const chartViewNoteBtn = document.getElementById('chartViewNoteBtn');
   const chartModeDailyBtn = document.getElementById('chartModeDailyBtn');
+  const chartModeWeeklyBtn = document.getElementById('chartModeWeeklyBtn');
   const chartModeAllBtn = document.getElementById('chartModeAllBtn');
   const historySummary = document.getElementById('historySummary');
   const historyList = document.getElementById('historyList');
@@ -513,22 +520,65 @@
     `;
   }
 
+  function dateObjToYmd(dt) {
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  }
+
+  function getWeekRange(weekOffset = 0) {
+    const now = new Date();
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dayOfWeek = base.getDay(); // 0=Min, 1=Sen, ..., 6=Sab
+    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(base);
+    monday.setDate(base.getDate() + diffToMonday + weekOffset * 7);
+
+    const days = [];
+    const shortNames = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      days.push({
+        dateStr: dateObjToYmd(d),
+        dayShort: shortNames[i],
+        fullShort: formatDateShortIndo(dateObjToYmd(d)),
+      });
+    }
+
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    const fmt = (dt) =>
+      new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(dt);
+
+    return {
+      startStr: dateObjToYmd(monday),
+      endStr: dateObjToYmd(sunday),
+      label: `${fmt(monday)} – ${fmt(sunday)}`,
+      days,
+    };
+  }
+
   function renderHourlyChart() {
     const today = getTodayString();
     const activeDate = state.dashboardDate || today;
+    const isDailyMode = state.chartMode === 'daily';
+    const isWeeklyMode = state.chartMode === 'weekly';
     const isAllMode = state.chartMode === 'all';
 
     // Jika pindah ke Harian saat sedang di tab Per Hari, kembalikan ke Per Jam
-    if (!isAllMode && state.chartView === 'day') {
+    if (isDailyMode && state.chartView === 'day') {
       state.chartView = 'hour';
     }
 
-    chartModeDailyBtn.classList.toggle('is-active', !isAllMode);
-    chartModeDailyBtn.setAttribute('aria-selected', String(!isAllMode));
+    chartModeDailyBtn.classList.toggle('is-active', isDailyMode);
+    chartModeDailyBtn.setAttribute('aria-selected', String(isDailyMode));
+    chartModeWeeklyBtn.classList.toggle('is-active', isWeeklyMode);
+    chartModeWeeklyBtn.setAttribute('aria-selected', String(isWeeklyMode));
     chartModeAllBtn.classList.toggle('is-active', isAllMode);
     chartModeAllBtn.setAttribute('aria-selected', String(isAllMode));
-    dashboardDateWrap.hidden = isAllMode;
-    chartViewDayBtn.hidden = !isAllMode;
+
+    dashboardDateWrap.hidden = !isDailyMode;
+    weekNavWrap.hidden = !isWeeklyMode;
+    chartViewDayBtn.hidden = isDailyMode;
 
     chartViewHourBtn.classList.toggle('is-active', state.chartView === 'hour');
     chartViewHourBtn.setAttribute('aria-selected', String(state.chartView === 'hour'));
@@ -537,9 +587,20 @@
     chartViewNoteBtn.classList.toggle('is-active', state.chartView === 'note');
     chartViewNoteBtn.setAttribute('aria-selected', String(state.chartView === 'note'));
 
-    const sourceItems = isAllMode
-      ? state.items
-      : state.items.filter((item) => item.date === activeDate);
+    const weekInfo = isWeeklyMode ? getWeekRange(state.weekOffset) : null;
+    if (isWeeklyMode) {
+      weekRangeLabel.textContent = weekInfo.label;
+      thisWeekBtn.hidden = state.weekOffset === 0;
+    }
+
+    let sourceItems = state.items;
+    if (isDailyMode) {
+      sourceItems = state.items.filter((item) => item.date === activeDate);
+    } else if (isWeeklyMode) {
+      sourceItems = state.items.filter(
+        (item) => item.date >= weekInfo.startStr && item.date <= weekInfo.endStr
+      );
+    }
 
     const hourlyTotals = new Array(24).fill(0);
     for (const item of sourceItems) {
@@ -564,9 +625,9 @@
       peakHourLabel = `${peakHours.join(', ')} (${maxHourVal} gerakan)`;
     }
 
-    // Ringkasan per hari (untuk Semua Hari)
+    // Ringkasan per hari dari sourceItems
     const dailyMap = new Map();
-    for (const item of state.items) {
+    for (const item of sourceItems) {
       if (!item.date) continue;
       dailyMap.set(item.date, (dailyMap.get(item.date) || 0) + (Number(item.count) || 1));
     }
@@ -578,10 +639,12 @@
         count,
       }));
 
-    if (isAllMode) {
+    if (isAllMode || isWeeklyMode) {
       allDaysHighlights.hidden = dailyEntriesAsc.length === 0;
       if (totalMovements === 0) {
-        chartInsight.textContent = 'Belum ada data pergerakan untuk ditampilkan';
+        chartInsight.textContent = isWeeklyMode
+          ? `Belum ada pergerakan tercatat pada ${weekInfo.label}`
+          : 'Belum ada data pergerakan untuk ditampilkan';
         peakHourHighlight.textContent = '-';
         peakDayHighlight.textContent = '-';
       } else {
@@ -589,7 +652,9 @@
           (best, cur) => (cur.count > best.count ? cur : best),
           dailyEntriesAsc[0]
         );
-        chartInsight.textContent = `Total ${totalMovements} gerakan dari ${dailyEntriesAsc.length} hari tercatat`;
+        chartInsight.textContent = isWeeklyMode
+          ? `Mingguan (${weekInfo.label}) • ${totalMovements} gerakan`
+          : `Total ${totalMovements} gerakan dari ${dailyEntriesAsc.length} hari tercatat`;
         peakHourHighlight.textContent = peakHourLabel;
         peakDayHighlight.textContent = topDay
           ? `${topDay.label} (${topDay.count} gerakan)`
@@ -616,15 +681,35 @@
       renderComboBarLineChart(
         comboChart,
         points,
-        isAllMode
-          ? 'Belum ada data pergerakan per jam'
-          : `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`,
+        isDailyMode
+          ? `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`
+          : isWeeklyMode
+          ? `Belum ada pergerakan pada minggu ${weekInfo.label}`
+          : 'Belum ada data pergerakan per jam',
         { minWidthPx: 580, perItemWidth: 28, multilineLabels: false }
       );
       return;
     }
 
     if (state.chartView === 'day') {
+      if (isWeeklyMode) {
+        const points = weekInfo.days.map((d) => {
+          const val = dailyMap.get(d.dateStr) || 0;
+          return {
+            shortLabel: d.dayShort,
+            value: val,
+            tooltip: `${d.fullShort} • ${val} gerakan`,
+          };
+        });
+        renderComboBarLineChart(
+          comboChart,
+          points,
+          `Belum ada pergerakan pada minggu ${weekInfo.label}`,
+          { minWidthPx: 420, perItemWidth: 70, multilineLabels: false }
+        );
+        return;
+      }
+
       const recentDays = dailyEntriesAsc.slice(-14);
       const points = recentDays.map((d) => ({
         shortLabel: d.label.replace(/^[A-Za-z]+,\s*/, ''),
@@ -666,9 +751,11 @@
     renderComboBarLineChart(
       comboChart,
       notePoints,
-      isAllMode
-        ? 'Belum ada catatan kondisi yang tersimpan'
-        : 'Belum ada catatan kondisi pada tanggal ini',
+      isDailyMode
+        ? 'Belum ada catatan kondisi pada tanggal ini'
+        : isWeeklyMode
+        ? `Belum ada catatan kondisi pada minggu ${weekInfo.label}`
+        : 'Belum ada catatan kondisi yang tersimpan',
       { minWidthPx: 520, perItemWidth: 96, multilineLabels: true }
     );
   }
@@ -1211,8 +1298,28 @@
     renderHourlyChart();
   });
 
+  chartModeWeeklyBtn.addEventListener('click', () => {
+    state.chartMode = 'weekly';
+    renderHourlyChart();
+  });
+
   chartModeAllBtn.addEventListener('click', () => {
     state.chartMode = 'all';
+    renderHourlyChart();
+  });
+
+  prevWeekBtn.addEventListener('click', () => {
+    state.weekOffset -= 1;
+    renderHourlyChart();
+  });
+
+  nextWeekBtn.addEventListener('click', () => {
+    state.weekOffset += 1;
+    renderHourlyChart();
+  });
+
+  thisWeekBtn.addEventListener('click', () => {
+    state.weekOffset = 0;
     renderHourlyChart();
   });
 

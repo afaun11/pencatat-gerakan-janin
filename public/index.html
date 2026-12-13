@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.5.3" />
+  <link rel="stylesheet" href="/styles.css?v=1.5.4" />
 </head>
 <body>
   <div class="app-shell">
@@ -125,12 +125,21 @@
                 <input type="date" id="dashboardDateInput" aria-label="Pilih tanggal grafik dan ringkasan" />
                 <button type="button" id="dashboardTodayBtn" class="btn btn-ghost" hidden>Hari ini</button>
               </div>
+              <div class="week-nav" id="weekNavWrap" hidden>
+                <button type="button" id="prevWeekBtn" class="week-nav-btn" title="Minggu sebelumnya" aria-label="Minggu sebelumnya">&lsaquo;</button>
+                <span id="weekRangeLabel" class="week-range-label">Minggu ini</span>
+                <button type="button" id="nextWeekBtn" class="week-nav-btn" title="Minggu berikutnya" aria-label="Minggu berikutnya">&rsaquo;</button>
+                <button type="button" id="thisWeekBtn" class="btn btn-ghost" hidden>Minggu ini</button>
+              </div>
               <div class="segmented-control" role="tablist" aria-label="Rentang grafik">
                 <button type="button" id="chartModeDailyBtn" class="segmented-btn is-active" role="tab" aria-selected="true">
                   Harian
                 </button>
+                <button type="button" id="chartModeWeeklyBtn" class="segmented-btn" role="tab" aria-selected="false">
+                  Mingguan
+                </button>
                 <button type="button" id="chartModeAllBtn" class="segmented-btn" role="tab" aria-selected="false">
-                  Semua Hari
+                  Semua
                 </button>
               </div>
             </div>
@@ -336,6 +345,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.5.3" defer></script>
+  <script src="/app.js?v=1.5.4" defer></script>
 </body>
 </html>
