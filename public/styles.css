@@ -466,6 +466,136 @@ h1 {
   font-weight: 700;
 }
 
+.chart-highlights[hidden],
+.chart-sub-section[hidden],
+.filter-wrap[hidden] {
+  display: none;
+}
+
+.chart-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.highlight-box {
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.highlight-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.highlight-value {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.chart-sub-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border);
+}
+
+.chart-sub-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.chart-sub-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hbar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hbar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hbar-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+
+.hbar-label {
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hbar-val {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.hbar-val.is-peak {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.hbar-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  overflow: hidden;
+  border: 1px solid rgba(240, 226, 220, 0.7);
+}
+
+.hbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f39a8e, #d96b6b);
+  transition: width 0.25s ease;
+}
+
+.hbar-fill.is-peak {
+  background: linear-gradient(90deg, #55b28c, #358a69);
+}
+
+.chart-empty-inline {
+  font-size: 0.84rem;
+  color: var(--muted);
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  text-align: center;
+}
+
 /* Form */
 .field-row {
   display: grid;
@@ -1099,6 +1229,10 @@ select:focus {
 
   .note-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-highlights {
+    grid-template-columns: 1fr;
   }
 
   .summary-top {

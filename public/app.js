@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.4.4';
+  const APP_VERSION = '1.5.0';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -58,6 +58,7 @@
   const decCountBtn = document.getElementById('decCountBtn');
   const incCountBtn = document.getElementById('incCountBtn');
 
+  const dashboardDateWrap = document.getElementById('dashboardDateWrap');
   const dashboardDateInput = document.getElementById('dashboardDateInput');
   const dashboardTodayBtn = document.getElementById('dashboardTodayBtn');
   const filterDateInput = document.getElementById('filterDateInput');
@@ -65,7 +66,15 @@
   const clearFilterBtn = document.getElementById('clearFilterBtn');
   const exportExcelBtn = document.getElementById('exportExcelBtn');
   const chartInsight = document.getElementById('chartInsight');
+  const allDaysHighlights = document.getElementById('allDaysHighlights');
+  const peakHourHighlight = document.getElementById('peakHourHighlight');
+  const peakDayHighlight = document.getElementById('peakDayHighlight');
   const hourlyChart = document.getElementById('hourlyChart');
+  const dailyBreakdownSection = document.getElementById('dailyBreakdownSection');
+  const dailyBreakdownMeta = document.getElementById('dailyBreakdownMeta');
+  const dailyChart = document.getElementById('dailyChart');
+  const noteBreakdownMeta = document.getElementById('noteBreakdownMeta');
+  const noteChart = document.getElementById('noteChart');
   const chartModeDailyBtn = document.getElementById('chartModeDailyBtn');
   const chartModeAllBtn = document.getElementById('chartModeAllBtn');
   const historySummary = document.getElementById('historySummary');
@@ -308,6 +317,46 @@
     historyList.innerHTML = html.join('');
   }
 
+  function formatDateShortIndo(dateStr) {
+    if (!dateStr) return '-';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return new Intl.DateTimeFormat('id-ID', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    }).format(dt);
+  }
+
+  function renderHorizontalBars(container, entries, totalSum, emptyText) {
+    if (!entries.length) {
+      container.innerHTML = `<div class="chart-empty-inline">${escapeHtml(emptyText)}</div>`;
+      return;
+    }
+    const maxVal = Math.max(...entries.map((e) => e.count), 1);
+    container.innerHTML = entries
+      .map((entry) => {
+        const isPeak = entry.count === maxVal && maxVal > 0;
+        const barPct = Math.max(8, Math.round((entry.count / maxVal) * 100));
+        const sharePct = totalSum > 0 ? Math.round((entry.count / totalSum) * 100) : 0;
+        const valText = entry.showPercent
+          ? `${entry.count} gerakan (${sharePct}%)`
+          : `${entry.count} gerakan`;
+        return `
+          <div class="hbar-row">
+            <div class="hbar-top">
+              <span class="hbar-label" title="${escapeHtml(entry.label)}">${escapeHtml(entry.label)}</span>
+              <span class="hbar-val ${isPeak ? 'is-peak' : ''}">${escapeHtml(valText)}</span>
+            </div>
+            <div class="hbar-track">
+              <div class="hbar-fill ${isPeak ? 'is-peak' : ''}" style="width: ${barPct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   function renderHourlyChart() {
     const today = getTodayString();
     const activeDate = state.dashboardDate || today;
@@ -317,6 +366,7 @@
     chartModeDailyBtn.setAttribute('aria-selected', String(!isAllMode));
     chartModeAllBtn.classList.toggle('is-active', isAllMode);
     chartModeAllBtn.setAttribute('aria-selected', String(isAllMode));
+    dashboardDateWrap.hidden = isAllMode;
 
     const sourceItems = isAllMode
       ? state.items
@@ -332,22 +382,74 @@
     }
 
     const maxVal = Math.max(...hourlyTotals, 0);
+    const totalMovements = sourceItems.reduce((sum, it) => sum + (Number(it.count) || 1), 0);
 
-    if (maxVal === 0) {
-      chartInsight.textContent = isAllMode
-        ? 'Belum ada data pergerakan untuk ditampilkan'
-        : `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`;
-    } else {
+    // Hitung puncak jam aktif
+    let peakHourLabel = '-';
+    if (maxVal > 0) {
       const peakHours = [];
       for (let h = 0; h < 24; h++) {
         if (hourlyTotals[h] === maxVal) {
           peakHours.push(`${pad(h)}:00`);
         }
       }
-      const peakLabel = peakHours.join(', ');
-      chartInsight.textContent = isAllMode
-        ? `Pola semua hari • Jam paling aktif: ${peakLabel} (${maxVal} gerakan)`
-        : `${formatDateIndo(activeDate)} • Paling aktif: ${peakLabel} (${maxVal} gerakan)`;
+      peakHourLabel = `${peakHours.join(', ')} (${maxVal} gerakan)`;
+    }
+
+    // Hitung ringkasan per hari (untuk mode Semua Hari)
+    const dailyMap = new Map();
+    for (const item of state.items) {
+      if (!item.date) continue;
+      dailyMap.set(item.date, (dailyMap.get(item.date) || 0) + (Number(item.count) || 1));
+    }
+    const dailyEntries = Array.from(dailyMap.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dateStr, count]) => ({
+        dateStr,
+        label: formatDateShortIndo(dateStr),
+        count,
+        showPercent: false,
+      }));
+
+    if (isAllMode) {
+      allDaysHighlights.hidden = dailyEntries.length === 0;
+      dailyBreakdownSection.hidden = false;
+
+      if (maxVal === 0) {
+        chartInsight.textContent = 'Belum ada data pergerakan untuk ditampilkan';
+        peakHourHighlight.textContent = '-';
+        peakDayHighlight.textContent = '-';
+      } else {
+        const topDay = dailyEntries.reduce(
+          (best, cur) => (cur.count > best.count ? cur : best),
+          dailyEntries[0]
+        );
+        chartInsight.textContent = `Total ${totalMovements} gerakan dari ${dailyEntries.length} hari tercatat`;
+        peakHourHighlight.textContent = peakHourLabel;
+        peakDayHighlight.textContent = topDay
+          ? `${topDay.label} (${topDay.count} gerakan)`
+          : '-';
+      }
+
+      const shownDays = dailyEntries.slice(0, 10);
+      dailyBreakdownMeta.textContent =
+        dailyEntries.length > 10
+          ? `10 hari terakhir dari ${dailyEntries.length} hari`
+          : `${dailyEntries.length} hari tercatat`;
+      renderHorizontalBars(
+        dailyChart,
+        shownDays,
+        totalMovements,
+        'Belum ada catatan harian'
+      );
+    } else {
+      allDaysHighlights.hidden = true;
+      dailyBreakdownSection.hidden = true;
+      if (maxVal === 0) {
+        chartInsight.textContent = `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`;
+      } else {
+        chartInsight.textContent = `${formatDateIndo(activeDate)} • Paling aktif: ${peakHourLabel}`;
+      }
     }
 
     const cols = [];
@@ -369,6 +471,30 @@
       `);
     }
     hourlyChart.innerHTML = cols.join('');
+
+    // Grafik berdasarkan Catatan / Kondisi
+    const noteMap = new Map();
+    for (const item of sourceItems) {
+      const rawNote = typeof item.note === 'string' ? item.note.trim() : '';
+      const label = rawNote || 'Tanpa catatan';
+      noteMap.set(label, (noteMap.get(label) || 0) + (Number(item.count) || 1));
+    }
+    const noteEntries = Array.from(noteMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, count]) => ({ label, count, showPercent: true }));
+
+    noteBreakdownMeta.textContent =
+      noteEntries.length > 0
+        ? `${totalMovements} gerakan • ${noteEntries.length} kondisi`
+        : '';
+    renderHorizontalBars(
+      noteChart,
+      noteEntries,
+      totalMovements,
+      isAllMode
+        ? 'Belum ada catatan kondisi yang tersimpan'
+        : 'Belum ada catatan kondisi pada tanggal ini'
+    );
   }
 
   function renderProfile() {

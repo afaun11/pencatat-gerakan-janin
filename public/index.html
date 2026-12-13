@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.4.4" />
+  <link rel="stylesheet" href="/styles.css?v=1.5.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -112,8 +112,35 @@
           </div>
         </div>
 
+        <div id="allDaysHighlights" class="chart-highlights" hidden>
+          <div class="highlight-box">
+            <span class="highlight-label">Jam Paling Aktif</span>
+            <strong id="peakHourHighlight" class="highlight-value">-</strong>
+          </div>
+          <div class="highlight-box">
+            <span class="highlight-label">Hari Paling Aktif</span>
+            <strong id="peakDayHighlight" class="highlight-value">-</strong>
+          </div>
+        </div>
+
         <div class="chart-scroll">
           <div id="hourlyChart" class="hourly-chart" aria-label="Grafik jumlah gerakan per jam dari pukul 00 sampai 23"></div>
+        </div>
+
+        <div id="dailyBreakdownSection" class="chart-sub-section" hidden>
+          <div class="chart-sub-header">
+            <h3 class="chart-sub-title">Ringkasan per Hari</h3>
+            <span class="muted" id="dailyBreakdownMeta"></span>
+          </div>
+          <div id="dailyChart" class="hbar-list"></div>
+        </div>
+
+        <div class="chart-sub-section">
+          <div class="chart-sub-header">
+            <h3 class="chart-sub-title">Berdasarkan Catatan / Kondisi</h3>
+            <span class="muted" id="noteBreakdownMeta"></span>
+          </div>
+          <div id="noteChart" class="hbar-list"></div>
         </div>
       </section>
 
@@ -300,6 +327,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.4.4" defer></script>
+  <script src="/app.js?v=1.5.0" defer></script>
 </body>
 </html>
