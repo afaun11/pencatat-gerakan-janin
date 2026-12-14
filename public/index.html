@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Catatan Pergerakan Janin</title>
-  <meta name="description" content="Web sederhana untuk mencatat pergerakan janin berdasarkan tanggal dan jam." />
+  <title>Catatan Gerak Janin</title>
+  <meta name="description" content="Web sederhana untuk mencatat dan memantau aktivitas gerak janin setiap hari." />
   <meta name="theme-color" content="#d96b6b" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.5.5" />
+  <link rel="stylesheet" href="/styles.css?v=1.5.6" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,8 +21,8 @@
           <img src="/favicon.svg" alt="" width="48" height="48" class="brand-logo" />
         </div>
         <div>
-          <h1 id="appTitle">Catatan Pergerakan Janin</h1>
-          <p class="subtitle" id="appSubtitle">Pantau gerakan si kecil setiap hari dengan mudah</p>
+          <h1 id="appTitle">Catatan Gerak Janin</h1>
+          <p class="subtitle" id="appSubtitle">Catat dan pantau aktivitas si kecil setiap hari</p>
         </div>
       </div>
       <div id="storageBadge" class="storage-badge" title="Status penyimpanan">
@@ -37,7 +37,7 @@
           <path d="M12 5v14" />
           <path d="M5 12h14" />
         </svg>
-        <span>Catat Gerakan</span>
+        <span>Catat</span>
       </button>
       <button type="button" id="tabHistoryBtn" class="page-tab" role="tab" aria-selected="false" aria-controls="historyView">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -83,18 +83,18 @@
             <div id="progressFill" class="progress-fill" style="width: 0%"></div>
           </div>
           <div class="progress-meta">
-            <span id="progressText">0 / 10 target harian</span>
-            <span id="lastMovementText">Belum ada catatan hari ini</span>
+            <span id="progressText">0 dari 10 gerakan (target harian)</span>
+            <span id="lastMovementText">Belum ada gerakan tercatat hari ini</span>
           </div>
         </div>
       </section>
 
-      <!-- Grafik Pergerakan -->
+      <!-- Grafik Aktivitas -->
       <section class="card chart-card is-collapsed" id="chartCard" aria-labelledby="chartTitle">
         <div class="chart-top-bar">
           <button type="button" id="toggleChartBtn" class="chart-toggle-btn" aria-expanded="false" aria-controls="chartBody">
             <div class="chart-toggle-text">
-              <h2 id="chartTitle" class="card-title">Grafik Pergerakan</h2>
+              <h2 id="chartTitle" class="card-title">Grafik Aktivitas</h2>
               <p class="muted" id="chartInsight">Memuat grafik...</p>
             </div>
             <span class="chart-toggle-pill">
@@ -162,9 +162,9 @@
         </div>
       </section>
 
-      <!-- Form Input Tanggal & Jam -->
+      <!-- Form Tambah Catatan -->
       <section class="card form-card" aria-labelledby="formTitle">
-        <h2 id="formTitle" class="card-title">Catat Pergerakan</h2>
+        <h2 id="formTitle" class="card-title">Tambah Catatan</h2>
         <form id="movementForm" novalidate>
           <div class="field-row">
             <div class="field">
@@ -224,8 +224,8 @@
           </div>
 
           <div class="field">
-            <label>Catatan / Kondisi <span class="required-mark">*</span></label>
-            <div class="note-options" role="radiogroup" aria-label="Pilih catatan kondisi">
+            <label>Kondisi Saat Bergerak <span class="required-mark">*</span></label>
+            <div class="note-options" role="radiogroup" aria-label="Pilih kondisi saat bergerak">
               <label class="pill-radio">
                 <input type="radio" name="noteOption" value="Setelah Makan" />
                 <span>Setelah Makan</span>
@@ -268,12 +268,12 @@
       </section>
     </main>
 
-    <!-- Halaman Khusus Riwayat Pergerakan -->
+    <!-- Halaman Khusus Riwayat Aktivitas -->
     <section id="historyView" class="main-grid" role="tabpanel" aria-labelledby="tabHistoryBtn" hidden>
       <div class="card history-card" aria-labelledby="historyTitle">
         <div class="history-header">
           <div>
-            <h2 id="historyTitle" class="card-title">Riwayat Pergerakan</h2>
+            <h2 id="historyTitle" class="card-title">Riwayat Aktivitas</h2>
             <p class="muted" id="historySummary">Memuat data...</p>
           </div>
           <div class="history-actions">
@@ -287,15 +287,15 @@
         </div>
 
         <div id="historyList" class="history-list">
-          <div class="empty-state">Memuat riwayat pergerakan...</div>
+          <div class="empty-state">Memuat riwayat aktivitas...</div>
         </div>
       </div>
     </section>
 
     <footer class="app-footer">
       <p>
-        Catatan ini membantu pemantauan harian pribadi dan bukan pengganti konsultasi medis.
-        Segera hubungi dokter atau bidan bila pergerakan janin terasa berkurang secara signifikan.
+        Catatan ini untuk pemantauan harian pribadi dan bukan pengganti pemeriksaan medis.
+        Segera hubungi dokter atau bidan jika gerakan si kecil terasa berkurang.
       </p>
     </footer>
   </div>
@@ -308,13 +308,13 @@
         </svg>
       </div>
       <h3 id="babyNameModalTitle" class="update-modal-title">Nama Baby</h3>
-      <p class="update-modal-desc">Tambahkan nama atau panggilan si kecil agar tampil di catatan harian.</p>
+      <p class="update-modal-desc">Tulis nama atau panggilan si kecil untuk ditampilkan di halaman utama.</p>
       <form id="babyNameForm" class="modal-form">
         <input
           type="text"
           id="babyNameInput"
           maxlength="40"
-          placeholder="Contoh: Baby Arka, Dek Aisyah..."
+          placeholder="Contoh: Aluna, Baby Arka..."
           autocomplete="off"
         />
         <div class="update-modal-actions">
@@ -333,8 +333,8 @@
           <path d="M21 3v5h-5" />
         </svg>
       </div>
-      <h3 id="updateModalTitle" class="update-modal-title">Pembaruan Sistem Tersedia</h3>
-      <p class="update-modal-desc">Versi terbaru aplikasi telah dirilis. Muat ulang halaman untuk mendapatkan pembaruan.</p>
+      <h3 id="updateModalTitle" class="update-modal-title">Pembaruan Tersedia</h3>
+      <p class="update-modal-desc">Versi terbaru telah tersedia. Muat ulang halaman untuk memperbarui tampilan.</p>
       <div class="update-modal-actions">
         <button type="button" id="dismissUpdateBtn" class="btn btn-outline">Nanti</button>
         <button type="button" id="reloadAppBtn" class="btn btn-primary">Muat Ulang</button>
@@ -345,6 +345,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.5.5" defer></script>
+  <script src="/app.js?v=1.5.6" defer></script>
 </body>
 </html>

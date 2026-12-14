@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.5';
+  const APP_VERSION = '1.5.6';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -200,8 +200,8 @@
 
     dashboardTodayBtn.hidden = isToday;
     todayLabel.textContent = isToday
-      ? `Hari ini • ${formatDateIndo(activeDate)}`
-      : `Tanggal dipilih • ${formatDateIndo(activeDate)}`;
+      ? `Hari Ini · ${formatDateIndo(activeDate)}`
+      : `Ringkasan · ${formatDateIndo(activeDate)}`;
 
     const activeItems = state.items.filter((item) => item.date === activeDate);
     const totalActive = activeItems.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
@@ -213,16 +213,16 @@
     progressFill.classList.toggle('is-complete', totalActive >= DAILY_TARGET);
     progressText.textContent =
       totalActive >= DAILY_TARGET
-        ? `${totalActive} gerakan — Target harian tercapai`
-        : `${totalActive} / ${DAILY_TARGET} target harian`;
+        ? `Target harian tercapai (${totalActive} gerakan)`
+        : `${totalActive} dari ${DAILY_TARGET} gerakan (target harian)`;
 
     if (activeItems.length > 0) {
       const latest = activeItems[0];
-      lastMovementText.textContent = `Terakhir pukul ${latest.time}`;
+      lastMovementText.textContent = `Gerakan terakhir pukul ${latest.time}`;
     } else {
       lastMovementText.textContent = isToday
-        ? 'Belum ada catatan hari ini'
-        : 'Belum ada catatan pada tanggal ini';
+        ? 'Belum ada gerakan tercatat hari ini'
+        : 'Belum ada gerakan tercatat di tanggal ini';
     }
   }
 
@@ -240,13 +240,13 @@
     if (isAllDates) {
       historySummary.textContent =
         filtered.length > 0
-          ? `Semua tanggal • ${filtered.length} catatan (${totalMovements} total gerakan)`
-          : 'Belum ada catatan';
+          ? `Semua tanggal · ${filtered.length} catatan (${totalMovements} gerakan)`
+          : 'Belum ada aktivitas tercatat';
     } else {
       historySummary.textContent =
         filtered.length > 0
-          ? `${formatDateIndo(selectedDate)} • ${filtered.length} catatan (${totalMovements} total gerakan)`
-          : `${formatDateIndo(selectedDate)} • Belum ada catatan`;
+          ? `${formatDateIndo(selectedDate)} · ${filtered.length} catatan (${totalMovements} gerakan)`
+          : `${formatDateIndo(selectedDate)} · Belum ada catatan`;
     }
 
     historyTodayBtn.hidden = selectedDate === today;
@@ -254,8 +254,8 @@
 
     if (filtered.length === 0) {
       historyList.innerHTML = isAllDates
-        ? `<div class="empty-state">Belum ada catatan pergerakan janin. Isi tanggal, jam, dan catatan di tab <strong>Catat Gerakan</strong>.</div>`
-        : `<div class="empty-state">Tidak ada catatan pergerakan pada tanggal ${escapeHtml(formatDateIndo(selectedDate))}. Pilih tanggal lain di atas untuk melihat riwayat hari lainnya.</div>`;
+        ? `<div class="empty-state">Belum ada aktivitas tercatat. Tambahkan catatan baru di tab <strong>Catat</strong>.</div>`
+        : `<div class="empty-state">Belum ada aktivitas tercatat pada ${escapeHtml(formatDateIndo(selectedDate))}. Pilih tanggal lain di atas untuk melihat riwayat hari lainnya.</div>`;
       return;
     }
 
@@ -643,8 +643,8 @@
       allDaysHighlights.hidden = dailyEntriesAsc.length === 0;
       if (totalMovements === 0) {
         chartInsight.textContent = isWeeklyMode
-          ? `Belum ada pergerakan tercatat pada ${weekInfo.label}`
-          : 'Belum ada data pergerakan untuk ditampilkan';
+          ? `Belum ada aktivitas tercatat pada ${weekInfo.label}`
+          : 'Belum ada aktivitas tercatat';
         peakHourHighlight.textContent = '-';
         peakDayHighlight.textContent = '-';
       } else {
@@ -653,8 +653,8 @@
           dailyEntriesAsc[0]
         );
         chartInsight.textContent = isWeeklyMode
-          ? `Mingguan (${weekInfo.label}) • ${totalMovements} gerakan`
-          : `Total ${totalMovements} gerakan dari ${dailyEntriesAsc.length} hari tercatat`;
+          ? `Minggu ${weekInfo.label} · Total ${totalMovements} gerakan`
+          : `Total ${totalMovements} gerakan dalam ${dailyEntriesAsc.length} hari`;
         peakHourHighlight.textContent = peakHourLabel;
         peakDayHighlight.textContent = topDay
           ? `${topDay.label} (${topDay.count} gerakan)`
@@ -664,8 +664,8 @@
       allDaysHighlights.hidden = true;
       chartInsight.textContent =
         maxHourVal === 0
-          ? `Belum ada pergerakan tercatat pada ${formatDateIndo(activeDate)}`
-          : `${formatDateIndo(activeDate)} • Paling aktif: ${peakHourLabel}`;
+          ? `Belum ada aktivitas pada ${formatDateShortIndo(activeDate)}`
+          : `Paling aktif pukul ${peakHourLabel}`;
     }
 
     // Render 1 grafik ringkas (Bar + Line) sesuai sub-tab aktif
@@ -764,10 +764,10 @@
     const name = (state.babyName || '').trim();
     if (name) {
       babyNameDisplay.textContent = name;
-      document.title = `Catatan Pergerakan ${name}`;
+      document.title = `Catatan Gerak ${name}`;
     } else {
       babyNameDisplay.textContent = 'Atur Nama';
-      document.title = 'Catatan Pergerakan Janin';
+      document.title = 'Catatan Gerak Janin';
     }
   }
 
@@ -1124,8 +1124,23 @@
     saveBabyName(babyNameInput.value);
   });
 
+  function syncDashboardDateFromForm(dateStr) {
+    const targetDate = dateStr || getTodayString();
+    state.dashboardDate = targetDate;
+    dashboardDateInput.value = targetDate;
+    state.chartMode = 'daily';
+    renderSummary();
+    renderHourlyChart();
+  }
+
+  dateInput.addEventListener('change', () => {
+    syncDashboardDateFromForm(dateInput.value);
+  });
+
   setTodayBtn.addEventListener('click', () => {
-    dateInput.value = getTodayString();
+    const today = getTodayString();
+    dateInput.value = today;
+    syncDashboardDateFromForm(today);
   });
 
   setNowBtn.addEventListener('click', () => {
