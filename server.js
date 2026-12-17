@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const movementsHandler = require('./api/movements');
+const pushHandler = require('./api/push');
 
 // Muat file .env sederhana jika ada (tanpa dependency tambahan)
 function loadEnvFile() {
@@ -42,6 +43,9 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/api/movements') {
     return movementsHandler(req, res);
+  }
+  if (pathname === '/api/push') {
+    return pushHandler(req, res);
   }
 
   const safePath = pathname === '/' ? '/index.html' : pathname;
