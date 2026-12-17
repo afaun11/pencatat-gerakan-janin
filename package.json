@@ -1,11 +1,14 @@
 {
   "name": "pencatat-gerakan-janin",
-  "version": "1.0.0",
-  "description": "Web sederhana untuk mencatat pergerakan janin dengan penyimpanan GitHub dan hosting Vercel",
+  "version": "1.6.0",
+  "description": "Web sederhana untuk mencatat pergerakan janin dengan penyimpanan GitHub, Google Sheets, Web Push, dan hosting Vercel",
   "private": true,
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
   },
   "engines": {
     "node": ">=18.0.0"
