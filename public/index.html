@@ -6,12 +6,16 @@
   <title>Catatan Gerak Janin</title>
   <meta name="description" content="Web sederhana untuk mencatat dan memantau aktivitas gerak janin setiap hari." />
   <meta name="theme-color" content="#d96b6b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Gerak Janin" />
+  <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=1.5.6" />
+  <link rel="stylesheet" href="/styles.css?v=1.6.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -25,9 +29,18 @@
           <p class="subtitle" id="appSubtitle">Catat dan pantau aktivitas si kecil setiap hari</p>
         </div>
       </div>
-      <div id="storageBadge" class="storage-badge" title="Status penyimpanan">
-        <span class="dot"></span>
-        <span id="storageBadgeText">Memuat...</span>
+      <div class="header-right">
+        <button type="button" id="notifToggleBtn" class="notif-btn" title="Atur notifikasi perangkat ini">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span id="notifToggleText">Notifikasi</span>
+        </button>
+        <div id="storageBadge" class="storage-badge" title="Status penyimpanan">
+          <span class="dot"></span>
+          <span id="storageBadgeText">Memuat...</span>
+        </div>
       </div>
     </header>
 
@@ -325,6 +338,28 @@
     </div>
   </div>
 
+  <div id="notifModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="notifModalTitle" hidden>
+    <div class="update-modal">
+      <div class="update-modal-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+      </div>
+      <h3 id="notifModalTitle" class="update-modal-title">Notifikasi Perangkat</h3>
+      <p id="notifModalDesc" class="update-modal-desc">
+        Terima notifikasi otomatis di layar HP atau komputer saat ada catatan gerakan baru dari perangkat lain.
+      </p>
+      <div id="notifStatusBox" class="notif-status-box">Memeriksa dukungan notifikasi...</div>
+      <div class="notif-modal-actions">
+        <button type="button" id="notifEnableBtn" class="btn btn-primary btn-full">Aktifkan Notifikasi</button>
+        <button type="button" id="notifTestBtn" class="btn btn-outline btn-full" hidden>Kirim Tes Notifikasi</button>
+        <button type="button" id="notifDisableBtn" class="btn btn-ghost btn-full" hidden>Nonaktifkan di Perangkat Ini</button>
+        <button type="button" id="notifCloseBtn" class="btn btn-outline btn-full">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <div id="updateModal" class="update-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle" hidden>
     <div class="update-modal">
       <div class="update-modal-icon" aria-hidden="true">
@@ -345,6 +380,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/app.js?v=1.5.6" defer></script>
+  <script src="/app.js?v=1.6.0" defer></script>
 </body>
 </html>

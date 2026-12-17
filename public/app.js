@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.5.6';
+  const APP_VERSION = '1.6.0';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -36,6 +36,14 @@
   const cancelBabyNameBtn = document.getElementById('cancelBabyNameBtn');
   const storageBadge = document.getElementById('storageBadge');
   const storageBadgeText = document.getElementById('storageBadgeText');
+  const notifToggleBtn = document.getElementById('notifToggleBtn');
+  const notifToggleText = document.getElementById('notifToggleText');
+  const notifModal = document.getElementById('notifModal');
+  const notifStatusBox = document.getElementById('notifStatusBox');
+  const notifEnableBtn = document.getElementById('notifEnableBtn');
+  const notifTestBtn = document.getElementById('notifTestBtn');
+  const notifDisableBtn = document.getElementById('notifDisableBtn');
+  const notifCloseBtn = document.getElementById('notifCloseBtn');
   const todayLabel = document.getElementById('todayLabel');
   const todayCountEl = document.getElementById('todayCount');
   const progressFill = document.getElementById('progressFill');
@@ -98,6 +106,14 @@
   let lastDataEtag = null;
   let latestDetectedVersion = null;
   let dismissedVersion = null;
+
+  const pushState = {
+    supported: 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+    configured: false,
+    publicKey: null,
+    registration: null,
+    subscription: null,
+  };
 
   function pad(n) {
     return String(n).padStart(2, '0');
@@ -897,7 +913,11 @@
         const res = await fetch('/api/movements', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, id: optimisticItem.id }),
+          body: JSON.stringify({
+            ...payload,
+            id: optimisticItem.id,
+            senderEndpoint: pushState.subscription ? pushState.subscription.endpoint : '',
+          }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -1375,6 +1395,219 @@
     }
   });
 
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i++) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function isIosSafariNotInstalled() {
+    const ua = navigator.userAgent || '';
+    const isIos = /iPad|iPhone|iPod/.test(ua);
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    return isIos && !isStandalone;
+  }
+
+  function updateNotifUI() {
+    const isSubscribed = Boolean(pushState.subscription);
+    notifToggleBtn.classList.toggle('is-active', isSubscribed);
+    notifToggleText.textContent = isSubscribed ? 'Notif Aktif' : 'Notifikasi';
+
+    notifStatusBox.classList.remove('is-ok', 'is-warn');
+
+    if (isIosSafariNotInstalled()) {
+      notifStatusBox.classList.add('is-warn');
+      notifStatusBox.textContent =
+        'Di iPhone, tambahkan web ini ke Layar Utama terlebih dahulu (ikon Bagikan -> Tambah ke Layar Utama), lalu buka dari ikon tersebut untuk mengaktifkan notifikasi.';
+      notifEnableBtn.hidden = true;
+      notifTestBtn.hidden = true;
+      notifDisableBtn.hidden = true;
+      return;
+    }
+
+    if (!pushState.supported) {
+      notifStatusBox.classList.add('is-warn');
+      notifStatusBox.textContent = 'Browser di perangkat ini belum mendukung notifikasi Web Push.';
+      notifEnableBtn.hidden = true;
+      notifTestBtn.hidden = true;
+      notifDisableBtn.hidden = true;
+      return;
+    }
+
+    if (!pushState.configured) {
+      notifStatusBox.classList.add('is-warn');
+      notifStatusBox.textContent =
+        'Kunci notifikasi (VAPID) belum dipasang di Vercel. Tambahkan VAPID_PUBLIC_KEY & VAPID_PRIVATE_KEY lalu Redeploy.';
+      notifEnableBtn.hidden = true;
+      notifTestBtn.hidden = true;
+      notifDisableBtn.hidden = true;
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      notifStatusBox.classList.add('is-warn');
+      notifStatusBox.textContent =
+        'Izin notifikasi diblokir browser. Aktifkan kembali izin notifikasi di pengaturan situs browser Anda.';
+      notifEnableBtn.hidden = true;
+      notifTestBtn.hidden = true;
+      notifDisableBtn.hidden = true;
+      return;
+    }
+
+    if (isSubscribed) {
+      notifStatusBox.classList.add('is-ok');
+      notifStatusBox.textContent =
+        'Aktif. Perangkat ini akan menerima notifikasi otomatis setiap ada catatan baru dari perangkat lain.';
+      notifEnableBtn.hidden = true;
+      notifTestBtn.hidden = false;
+      notifDisableBtn.hidden = false;
+    } else {
+      notifStatusBox.textContent = 'Notifikasi belum diaktifkan di perangkat ini.';
+      notifEnableBtn.hidden = false;
+      notifTestBtn.hidden = true;
+      notifDisableBtn.hidden = true;
+    }
+  }
+
+  async function initPushNotifications() {
+    try {
+      const res = await fetch('/api/push', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        pushState.configured = Boolean(data.configured && data.publicKey);
+        pushState.publicKey = data.publicKey || null;
+      }
+    } catch {
+      // Abaikan jika gagal cek config push
+    }
+
+    if (pushState.supported) {
+      try {
+        const reg = await navigator.serviceWorker.register('/sw.js');
+        pushState.registration = reg;
+        const existingSub = await reg.pushManager.getSubscription();
+        pushState.subscription = existingSub || null;
+      } catch {
+        // Service worker gagal terdaftar
+      }
+    }
+
+    updateNotifUI();
+  }
+
+  async function enablePushNotifications() {
+    if (!pushState.supported || !pushState.configured) return;
+    notifEnableBtn.disabled = true;
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        updateNotifUI();
+        showToast('Izin notifikasi belum diberikan', true);
+        return;
+      }
+
+      const reg = pushState.registration || (await navigator.serviceWorker.register('/sw.js'));
+      pushState.registration = reg;
+      await navigator.serviceWorker.ready;
+
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pushState.publicKey),
+        });
+      }
+
+      const res = await fetch('/api/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'subscribe', subscription: sub.toJSON() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal menyimpan langganan notifikasi');
+      }
+
+      pushState.subscription = sub;
+      updateNotifUI();
+      showToast('Notifikasi berhasil diaktifkan');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengaktifkan notifikasi', true);
+    } finally {
+      notifEnableBtn.disabled = false;
+    }
+  }
+
+  async function disablePushNotifications() {
+    if (!pushState.subscription) return;
+    notifDisableBtn.disabled = true;
+    try {
+      const endpoint = pushState.subscription.endpoint;
+      await pushState.subscription.unsubscribe();
+      await fetch('/api/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'unsubscribe', endpoint }),
+      });
+      pushState.subscription = null;
+      updateNotifUI();
+      showToast('Notifikasi dinonaktifkan di perangkat ini');
+    } catch (err) {
+      showToast(err.message || 'Gagal menonaktifkan notifikasi', true);
+    } finally {
+      notifDisableBtn.disabled = false;
+    }
+  }
+
+  async function sendTestNotification() {
+    if (!pushState.subscription) return;
+    notifTestBtn.disabled = true;
+    try {
+      const res = await fetch('/api/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'test',
+          subscription: pushState.subscription.toJSON(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal mengirim tes notifikasi');
+      }
+      showToast('Tes notifikasi terkirim');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim tes notifikasi', true);
+    } finally {
+      notifTestBtn.disabled = false;
+    }
+  }
+
+  notifToggleBtn.addEventListener('click', () => {
+    updateNotifUI();
+    notifModal.hidden = false;
+  });
+
+  notifCloseBtn.addEventListener('click', () => {
+    notifModal.hidden = true;
+  });
+
+  notifModal.addEventListener('click', (e) => {
+    if (e.target === notifModal) {
+      notifModal.hidden = true;
+    }
+  });
+
+  notifEnableBtn.addEventListener('click', enablePushNotifications);
+  notifDisableBtn.addEventListener('click', disablePushNotifications);
+  notifTestBtn.addEventListener('click', sendTestNotification);
+
   // Init default date & time
   const todayInit = getTodayString();
   state.dashboardDate = todayInit;
@@ -1387,6 +1620,7 @@
   setActiveTab('record');
   setChartCollapsed(true);
   loadMovements();
+  initPushNotifications();
   checkSystemUpdate();
 
   // Smart Adaptive Sync: cepat saat aktif (5 dtk), hemat saat laptop diam (1 mnt -> 5 mnt)

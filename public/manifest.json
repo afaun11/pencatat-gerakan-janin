@@ -1,0 +1,18 @@
+{
+  "name": "Catatan Gerak Janin",
+  "short_name": "Gerak Janin",
+  "description": "Catat dan pantau aktivitas gerak janin setiap hari",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdf8f6",
+  "theme_color": "#d96b6b",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
