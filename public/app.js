@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.6.0';
+  const APP_VERSION = '1.6.1';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
@@ -1490,6 +1490,7 @@
     if (pushState.supported) {
       try {
         const reg = await navigator.serviceWorker.register('/sw.js');
+        reg.update().catch(() => {});
         pushState.registration = reg;
         const existingSub = await reg.pushManager.getSubscription();
         pushState.subscription = existingSub || null;
