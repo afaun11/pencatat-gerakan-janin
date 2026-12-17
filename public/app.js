@@ -1,5 +1,5 @@
 (() => {
-  const APP_VERSION = '1.6.1';
+  const APP_VERSION = '1.6.2';
   const DAILY_TARGET = 10;
   const ACTIVE_SYNC_MS = 5_000;      // 5 detik saat aktif dipakai
   const IDLE_SYNC_MS = 60_000;       // 1 menit setelah 2 menit tidak ada aktivitas
