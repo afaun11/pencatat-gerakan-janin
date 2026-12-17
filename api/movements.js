@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const pushApi = require('./push');
 
 const DEFAULT_BRANCH = 'main';
 const DEFAULT_FILE_PATH = 'data/movements.json';
@@ -375,13 +376,19 @@ module.exports = async function handler(req, res) {
         createdAt: new Date().toISOString(),
       };
 
+      const senderEndpoint = typeof body.senderEndpoint === 'string' ? body.senderEndpoint.trim() : '';
+      let currentBabyName = '';
+
       const [saved, sheetResult] = await Promise.all([
         mutateStore(
           cfg,
-          (store) => ({
-            nextStore: { ...store, items: [newItem, ...store.items] },
-            result: newItem,
-          }),
+          (store) => {
+            currentBabyName = store.babyName || '';
+            return {
+              nextStore: { ...store, items: [newItem, ...store.items] },
+              result: newItem,
+            };
+          },
           `Catat gerakan janin: ${date} ${time} (${count}x) [skip ci]`
         ),
         notifyGoogleSheets(sheetsWebhookUrl, {
@@ -390,10 +397,18 @@ module.exports = async function handler(req, res) {
         }),
       ]);
 
+      // Kirim Web Push ke perangkat lain yang mengaktifkan notifikasi
+      const pushResult = await pushApi.sendMovementPush({
+        babyName: currentBabyName,
+        item: saved,
+        excludeEndpoint: senderEndpoint,
+      });
+
       return sendJson(res, 201, {
         storage: storageMode,
         sheetsEnabled,
         sheetSynced: sheetResult.synced,
+        pushSent: pushResult.sent || 0,
         item: saved,
       });
     }
